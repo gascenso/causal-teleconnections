@@ -46,6 +46,8 @@ def verify(path: Path, size: int, sha256: str) -> None:
 
 def fetch(data: Path, row) -> None:
     """Download one file, resuming a partial copy, and keep it only if it verifies."""
+    if is_complete(data, row):
+        return
     target = local_path(data, row)
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
