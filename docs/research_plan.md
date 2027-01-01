@@ -1,0 +1,329 @@
+# Can causal methods detect Arctic teleconnections in a short record?
+
+Research plan, January 2027. Numbers marked **(pilot)** are preliminary and come mostly from one climate model, CESM2. Results and limits: [pilot.md](pilot.md).
+
+## The idea in one page
+
+Many papers, including our earlier transfer entropy manuscript, apply a causal method to about 45 years of data and report that "A drives B". Nobody can check whether the method was right, because we cannot rerun the real climate with El Niño switched off.
+
+In a climate model we can. Modelling centres have already run experiments where they remove Arctic sea ice, or force the tropical Pacific to follow a chosen path, and record what changes. Those runs tell us what causes what **in that model**.
+
+So we treat each causal method like a diagnostic test that needs validating before use:
+
+1. **False alarms.** Give the method cases where no causal link can exist. How often does it report one?
+2. **Sensitivity.** Give it cases where the experiments show a link exists. How often does it find it, with the right direction and sign, from 45 years of data?
+3. **Diagnosis.** Only then apply it to the real observations, knowing how much a positive result is worth.
+
+The paper is therefore about **how far the methods can be trusted for Arctic teleconnections**, and about which published links survive once that is known. It is not another list of links. Transfer entropy becomes one of the methods being tested.
+
+---
+
+## Part 1. Introduction (paper-style)
+
+### Why the question matters
+
+Arctic sea ice and the large-scale climate modes appear to influence each other. El Niño and Atlantic variability have been linked to regional sea ice. In the other direction, sea-ice loss has been proposed as a driver of the North Atlantic Oscillation (NAO), of cold winters in the mid-latitudes, and even of El Niño itself ([Deng and Dai, 2024](https://doi.org/10.1126/sciadv.adk3990); [Liu et al., 2022](https://doi.org/10.1038/s41467-022-32705-2)). These links matter for seasonal forecasting and for knowing what further ice loss will do outside the Arctic.
+
+### The problem: direction is hard to establish
+
+Most evidence comes from correlation and regression on the satellite record, which started in late 1978. Three features of the system make this risky:
+
+- **Two-way coupling.** Winds move and melt ice, and ice may alter winds. A correlation does not say which came first.
+- **Shared warming.** Two series that both respond to greenhouse gases correlate even if they never interact.
+- **Persistence.** Sea ice and ocean temperatures change slowly, so there are far fewer independent samples than data points.
+
+The ice-to-atmosphere debate shows the consequences. Observations suggested a strong winter response to ice loss. [Blackport and Screen (2021)](https://doi.org/10.1175/JCLI-D-20-0293.1) found that the links seen in observations and coupled models are absent or much weaker when only the sea ice is prescribed. They concluded that the statistics are inflated by the atmosphere acting on the ice. Sixteen models agree that ice loss weakens the mid-latitude westerlies, but only slightly ([Smith et al., 2022](https://doi.org/10.1038/s41467-022-28283-y)).
+
+### The proposed solution: causal methods
+
+The field has responded by adopting methods designed to go beyond correlation:
+
+| Study | Method | Finding |
+|---|---|---|
+| [Kretschmer et al. (2016)](https://doi.org/10.1175/JCLI-D-15-0654.1) | Causal networks | Barents–Kara ice drives the winter circulation |
+| [Siew et al. (2020)](https://doi.org/10.5194/wcd-1-261-2020) | Causal networks | The ice–NAO pathway is detectable, but appears in only 16% of resampled records |
+| [Docquier et al. (2022)](https://doi.org/10.1029/2021GL095892), [Dörr et al. (2024)](https://doi.org/10.1029/2024GL108195) | Information flow | Ranking of the drivers of Arctic and Barents–Kara ice |
+| [Galytska et al. (2023)](https://doi.org/10.1029/2022JD037978) | Causal networks | Climate models do not robustly reproduce the observed networks |
+| [Vaideanu et al. (2026)](https://doi.org/10.1038/s41612-026-01438-0) | Cross mapping and information flow | Warming, Atlantic variability and ENSO drive winter ice |
+| Our earlier manuscript | Transfer entropy | Ice drives the indices more than the reverse |
+
+### What is missing: nobody has checked these methods on this problem
+
+These methods can disagree on the same data. [Docquier et al. (2024)](https://doi.org/10.5194/npg-31-115-2024) applied two of them to the same climate indices: one named the Arctic Oscillation as the main driver, the other ENSO. With no known answer, there is no way to say which was right.
+
+**Testing causal methods is not new.** Many studies do it, but on artificial systems whose links are written into the equations:
+
+| Field | Study | Test system |
+|---|---|---|
+| Climate | [McGraw and Barnes (2018)](https://doi.org/10.1175/JCLI-D-17-0334.1) | Simple random series |
+| Climate | [Tibau et al. (2022)](https://doi.org/10.1017/eds.2022.11) | Simplified stochastic climate model |
+| Climate | [Docquier et al. (2024)](https://doi.org/10.5194/npg-31-115-2024), [Lohmann et al. (2026)](https://doi.org/10.5194/npg-33-313-2026) | Small sets of equations |
+| Hydrology | [Ombadi et al. (2020)](https://doi.org/10.1029/2020WR027251), [Liang et al. (2025)](https://doi.org/10.1007/s00477-025-02977-3) | Conceptual hydrological models |
+| Epidemiology | [Krämer et al. (2026)](https://doi.org/10.1371/journal.pcbi.1013859) | Two-virus transmission model |
+
+The last is the closest in spirit. With shared seasonal forcing, Granger causality, transfer entropy and cross mapping reported links in about two thirds of the cases where none existed.
+
+**Using experiments as the answer key is not new either, but it comes from other fields.** In economics, [LaLonde (1986)](https://econpapers.repec.org/RePEc:aea:aecrev:v:76:y:1986:i:4:p:604-20) compared statistical estimates of a job-training programme with a randomised trial and found that many failed. In biology, [CausalBench (2025)](https://doi.org/10.1038/s42003-025-07764-y) scores methods against gene-perturbation experiments. It was built because results on synthetic data do not carry over to real systems.
+
+**In climate science the pieces exist separately:**
+
+- **Experiments without causal methods.** Blackport and Screen compared statistics with prescribed-ice runs, but tested only regression, and only for ice affecting the atmosphere.
+- **Causal methods without using the experiments as truth.** [Karmouche et al. (2024)](https://doi.org/10.5194/esd-15-689-2024) applied a causal network to runs with a controlled Pacific. They used the control as an assumption to orient some links, not to score the method.
+- **Many simulated histories without experiments.** [Di Capua et al. (2023)](https://doi.org/10.5194/wcd-4-701-2023) drew 24-year samples from 600 simulated years to see how causal estimates vary, and compared them with reanalysis.
+- **The same testing idea for a different question.** ForceSMIP ([Wills et al., 2026](https://staff.cgd.ucar.edu/cdeser/docs/submitted.wills.forcemip.oct25.pdf), *Journal of Climate*) uses large ensembles to score methods that separate warming from natural variability.
+
+**The gap.** I found no study, for the Arctic or for climate teleconnections in general, that scores causal methods against climate-model intervention experiments. I searched the web and OpenAlex full text, and followed citations of 15 key papers. I also searched the full text of the closest candidates for any use of the experiments. Siew et al. (2020) and [Kaufman et al. (2024)](https://doi.org/10.1088/2752-5295/ad1f40), flagged earlier, mention the ice-removal experiments but do not test their method against them. Scopus and Web of Science still need checking.
+
+### Why filling the gap is worth a paper
+
+Without knowing the error rates, a reported causal link cannot be interpreted. The pilot suggests the problem is serious:
+
+- **Real links are usually missed.** A genuine ENSO effect on ice is detected in 16% of 45-year records. It takes about 600 years to reach 76% **(pilot)**.
+- **Some detections carry almost no information.** In an approximate copy of Vaideanu's Atlantic setup, cross mapping reports a link in 4.2% of cases when one is possible and 3.5% when it is impossible **(pilot)**.
+- **Standard precautions can backfire.** Lohmann et al. call including a confounder such as global temperature crucial, and our manuscript did so too. But El Niño itself warms the globe. Controlling for global temperature flipped the sign of the ENSO–ice link in 65% of robust cells when all variables came from the same season. With a lagged design there were no flips, but the average link doubled **(pilot)**.
+
+---
+
+## Part 2. Research questions and contributions
+
+| | Question | What the paper contributes |
+|---|---|---|
+| **Q1** | How often do causal methods report a link that cannot exist? | False-alarm rates under realistic warming and persistence, where earlier tests used synthetic data |
+| **Q2** | When a link does exist, do they recover its presence, direction and sign? | **Main novelty:** causal methods scored against climate-model intervention experiments |
+| **Q3** | How many years of data are needed? | Detection curves by link strength and record length |
+| **Q4** | Why do the methods fail when they do? | Separate tests of persistence, warming control and too many variables |
+| **Q5** | Which published Arctic links survive? | A re-assessment of the real record with calibrated thresholds |
+
+**What we must not claim:** the first test of causal methods, the first use of interventions as truth, or a new algorithm. The claim is that climate science already owns the experiments needed to validate these methods, and has not used them for that.
+
+---
+
+## Part 3. Experimental plan
+
+### 3.1 Why the current data are not enough
+
+The earlier manuscript used PIOMAS sea ice, ten indices and GISTEMP, for 1978–2020. That is one history of about 41 usable winters, which creates three problems:
+
+1. **Error rates cannot be measured from one record.** That needs many records of the same length.
+2. **There is no known answer** to score against.
+3. **PIOMAS is partly a model product and stops in 2020.** Reviewer 2 asked for purely observed ice.
+
+From that work we keep the transfer entropy estimator, rewritten and checked against the original. The indices and GISTEMP will be downloaded again, up to the present.
+
+### 3.2 The three kinds of data
+
+**A. Free-running simulations: many alternative histories.** A modelling centre runs the same model 20–70 times. The equations are identical, and so are the greenhouse gases, volcanoes and solar input. Only the starting state differs. In CESM2 each run starts in 1850, either from a different year of a long earlier run or from the same ocean with a tiny temperature change.
+
+Because weather is chaotic, small differences grow until the sequences of events have nothing in common. The result is the **same climate but a different history**: the same average temperature, warming, and kind of El Niños, but in different years.
+
+![Two CESM2 simulations](two_simulations.png)
+
+How similar are two simulations? Average correlation over all 1,225 pairs of CESM2 runs, 74 winters **(pilot)**:
+
+| Variable | Correlation between simulations | Why |
+|---|---|---|
+| NAO | 0.01 | Almost pure chance |
+| El Niño | 0.03 | Almost pure chance |
+| Barents–Kara ice | 0.30 | Partly warming |
+| North Atlantic temperature | 0.79 | Mostly warming |
+| Global temperature | 0.87 | Mostly warming |
+
+Once the shared warming is removed, the correlations scatter about as widely as chance predicts. Runs started from the same ocean state are no more alike than the others.
+
+Each 45-year stretch of each run plays the role of "the observations", except that we have hundreds.
+
+**B. Intervention experiments: the known answers.** Three sets, each answering one question:
+
+| Experiment | What was changed | Question answered |
+|---|---|---|
+| Pacific pacemaker | Tropical Pacific temperatures follow observations; everything else evolves freely | What does ENSO do to the ice? |
+| Atlantic experiments (DCPP) | North Atlantic held in a warm or a cold state for ten years | What does Atlantic variability do to the ice? |
+| Ice-removal experiments (PAMIP) | The same year repeated many times with present-day or reduced Arctic ice | What does the ice do to the atmosphere? |
+
+**C. Observations: the real patient.** Used only in the last experiment.
+
+An experiment must be compared with free-running simulations **of the same model**. That decides which models are useful:
+
+| Model | Free-running members | ENSO→ice | Atlantic→ice | Ice→atmosphere |
+|---|---|---|---|---|
+| CESM2 | 50 | yes (10 runs) | – | yes (200) |
+| IPSL-CM6A-LR | 32 | yes (10 runs) | yes (50 warm, 50 cold) | yes (200) |
+| EC-Earth3 | 72 | – | yes (32, 32) | yes (74) |
+| CanESM5 | 65 | – | – | yes (300) |
+| MIROC6 | 50 | – | – | yes (100) |
+| CNRM-CM6-1 | 21 | – | – | yes (449) |
+
+The warming signal in the pacemaker runs is removed with the average of the free-running members.
+
+The last column gives the smaller of the reduced-ice and present-day run counts in the ESGF catalogue.
+
+HadGEM3-GC31-MM is an optional third model for the Atlantic question. It has 25 warm and 25 cold runs, but few free-running members, so we would use its long control run. Its files are also large (about 23 GB), so we download them only if one of the other two models gives an unclear answer.
+
+### 3.3 What we download, and from where
+
+All of it is public. Large ensembles are streamed and reduced on the fly, so little is stored.
+
+| Data | Source | Size | Status |
+|---|---|---|---|
+| CESM2 Pacific pacemaker, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) | 2.8 GB | In this repository |
+| IPSL Pacific pacemaker, 1920–2014 | ESGF (the CMIP6 archive) | 1.8 GB | In this repository |
+| Atlantic experiments, IPSL and EC-Earth3 | ESGF | 6.0 GB | In this repository |
+| Free-running CESM2 and IPSL | Amazon and Google clouds | 0.8 GB kept | In this repository |
+| Four other ensembles | Google cloud | Similar per model | Needed for Experiments 1 and 3 |
+| Ice-removal experiments | Google cloud and ESGF | Small | Needed after the go/no-go |
+| Satellite sea ice, 1978–2026 | [NOAA/NSIDC Climate Data Record V6](https://noaadata.apps.nsidc.org/NOAA/G02202_V6/) | Small | Needed for Experiment 5 |
+| Sea ice before 1979 | HadISST or NSIDC SIBT1850 | Small | Needed for Experiment 5 |
+| Observed climate indices and temperatures | NOAA PSL, CPC and NCEI | Small | Needed for Experiment 5 |
+
+"In this repository" means fetched by its commands, not stored in Git.
+
+Ice data before satellites are partly reconstructed. For observations, the satellite period is therefore the main analysis and 1950–present a sensitivity check.
+
+### 3.4 Which links we test
+
+A short list, fixed in advance, so that we are not fishing:
+
+| | Link | Source of truth |
+|---|---|---|
+| L0 | **Positive control:** ENSO → winter pressure over the North Pacific | Pacific pacemaker, 2 models |
+| L1 | ENSO (Niño3.4) → regional ice | Pacific pacemaker, 2 models |
+| L2 | Atlantic variability (AMV) → regional ice | Atlantic experiments, 2–3 models |
+| L3 | Pan-Arctic ice → NAO | Ice removal, 6 models |
+| L4 | Barents–Kara ice → NAO | Regional ice removal: IPSL, CanESM5, MIROC6, CNRM |
+| L5 | NAO → regional ice | No experiment exists. Large-sample estimate only, labelled as such |
+| L6 | Ice → ENSO | Exploratory: long coupled ice-removal runs, 3 of our models |
+
+**Why a positive control.** El Niño deepening the Aleutian Low is one of the best-established teleconnections. If a method misses even that, its failures on weak Arctic links mean little. It also gives us a strong link to set beside the weak ones, and widens the paper beyond the Arctic. It needs no new experiments, only the pressure files from runs we already use.
+
+- **Seasons.** Predictor in October–December and target in January–March, always controlling for the target's own October–December value. A second set targets September ice, as in the manuscript.
+- **Regions.** Barents–Kara, Greenland–Nordic, Baffin–Labrador, Hudson Bay, Bering, Okhotsk, Chukchi–Beaufort and Laptev–East Siberian, plus the whole Arctic. Regions with almost no variability in a season are excluded by a fixed rule.
+
+### 3.5 Which methods, and why these
+
+| Method | What it asks | Why it is included |
+|---|---|---|
+| Same-season correlation | Do they vary together? | The field's default, so the baseline |
+| Lagged regression | Does X now go with Y later? | The usual first step towards direction |
+| Granger causality (linear) | Does X improve a forecast of Y beyond Y's own past? | The simplest method that handles persistence |
+| Transfer entropy | The same, allowing nonlinear links | Our method. Run as in the manuscript and in a version with fewer variables |
+| Information flow (Liang–Kleeman) | How much does X contribute to the evolution of Y? | Used by Docquier, Dörr and Vaideanu |
+| Convergent cross mapping | Can X be reconstructed from Y's history? | Used by Vaideanu |
+| PCMCI+ | Which links remain after controlling for the other variables? | Standard causal-network method, from the same family as Kretschmer, Siew and Galytska |
+
+This covers what the Arctic literature actually uses. Adding newer algorithms would test methods on which no Arctic claim depends. All methods get the same seasonal setup. Cross mapping and information flow are also run as published, on yearly winter means.
+
+**Only some methods give a sign.** Transfer entropy and cross mapping return a strength, not "more" or "less" ice. They are scored on presence and direction only.
+
+**Handling warming.** Each method is run with four treatments: nothing, linear trend removed, global temperature controlled for, and the ensemble average removed. The last is the ideal case, because averaging all members isolates the warming signal. It is impossible in the real world, so it shows the best any method could do. A fifth option, one of the better single-record methods from ForceSMIP, can be added if the simple ones perform badly.
+
+### 3.6 The five experiments
+
+**Experiment 1: false alarms (Q1).** Take an index from simulation 12 and the sea ice from simulation 31. They are separate computer runs, so nothing in one can affect the other. **No causal link can exist, but a predictive one can**, because both respond to the same greenhouse gases and volcanoes.
+
+That is the point of the test. If a method reports a link here, it may be a correct statement about prediction, but it is wrong as a statement about cause. Pilot result for Granger causality and Barents–Kara ice:
+
+| Index | Link reported, different simulations, nothing done about warming | Same, warming removed |
+|---|---|---|
+| El Niño | 4% | 4% |
+| North Atlantic temperature | 13% | 7% |
+| Global temperature | 15% | 7% |
+
+A trustworthy combination of method and warming treatment should report about 5%.
+
+Why not just shuffle the years? That would destroy the warming and the persistence, which are what cause false alarms. Swapping between replicates is an established statistical idea ([Yuan and Shou, 2023](https://doi.org/10.1101/2023.03.13.531689)). Large ensembles provide the replicates.
+
+- *Configuration:* 6 models × 2 record lengths (45 and 75 years) × 4 warming treatments × 7 methods × about 40 index–target–direction combinations × 500 random pairs. About 7 million tests.
+- *Output:* false-alarm rate for each method and treatment.
+
+**Experiment 2: establish the truth (Q2).** For each link and model, compute the effect from the intervention runs with a 95% interval:
+
+- *ENSO→ice:* average the pacemaker runs, subtract the warming signal, and regress ice on the imposed Pacific temperature.
+- *Atlantic→ice:* warm minus cold runs, per degree of Atlantic change.
+- *Ice→NAO:* reduced-ice minus present-day runs, per million km² of ice removed.
+
+Each link is then labelled **present** (interval excludes zero), **negligible** (interval lies within a small band fixed in advance) or **undetermined**. Undetermined links are not used for scoring, so a noisy experiment cannot count for or against a method.
+
+**Experiment 3: recovery (Q2 and Q3).** Draw 500 records of each length from the free-running simulations and apply every method.
+
+- *Record lengths:* 45, 75, 150, 300, 600 and 1,500 years, then everything available.
+- *Output:* how often the link is found, how often direction and sign are right, and the years needed to find it 80% of the time.
+- *Key distinction:* if a method is right with thousands of years but fails with 45, the data are the problem. If it is wrong even with thousands, the method is.
+
+Results are also plotted against link strength. If real links are stronger than modelled ones, as some argue, readers can read off the matching curve.
+
+**Experiment 4: why methods fail (Q4).** Four controlled tests, three already piloted:
+
+| Test | Setup | Pilot result |
+|---|---|---|
+| Persistence | Two unrelated series, one slow and one fast | False slow→fast signal one month ahead, none at 12 months |
+| Too many variables | Replace GISTEMP with random noise | Noise alone reproduces 72% of the drop our manuscript credits to climate change |
+| Controlling for global temperature | With and without it, against the known answer | Distorts the ENSO–ice link, as described in Part 1 |
+| Time averaging | Monthly against seasonal data | Not yet run |
+
+**Experiment 5: back to the real world (Q5).** Re-test published claims on observed data, using thresholds from Experiment 1 that give a true 5% false-alarm rate. Candidates:
+
+- Barents–Kara ice → winter NAO (Kretschmer, Siew)
+- Atlantic variability and Niño3 → winter ice (Vaideanu)
+- NAO → the Labrador/Barents ice contrast ([Caian et al., 2018](https://doi.org/10.1007/s00382-017-3618-9))
+- Our own claim that ice drives the indices more than the reverse
+
+Each gets a detection result and a measure of **how much that result should change our mind**: the chance of detecting a real link divided by the chance of a false alarm. A ratio near 1 means a detection is uninformative. In the pilot it is about 1.2 for Atlantic→ice with cross mapping, and about 3 for ENSO→ice with Granger over 45 years.
+
+### 3.7 Safeguards
+
+- **Develop on one model, test on the others.** All choices are tuned on CESM2, then frozen before the other five models are analysed.
+- **Multiple testing.** False-discovery correction within each family of links.
+- **Spread between models is reported,** not averaged away.
+
+### 3.8 Computing
+
+It should run on your laptop. At pilot speeds, Experiment 1 takes minutes for most methods and several hours for transfer entropy, whose significance tests need 200 repeats each. The other experiments are smaller, apart from downloads.
+
+---
+
+## Part 4. What could happen
+
+### Every clear outcome is a paper
+
+| Outcome | Message |
+|---|---|
+| Methods work with long records but not with 45 years | The tools are sound, the record is too short. Here is how long you need |
+| Methods fail even with thousands of years | Causal claims from these methods need experimental support |
+| One method is clearly better | A recommendation, plus a re-assessment of published links |
+
+The only outcome that kills the paper is **experiments too noisy to say what the truth is**, so we test that first.
+
+### Step 1 is a go/no-go test
+
+Run Experiment 2 only.
+
+- **Go** if the ENSO→ice effect is clear in at least one region in both available models, **and** the Atlantic→ice effect is clear in at least two of three.
+- **No-go** otherwise. We stop, having spent little.
+
+The positive control (L0) must also come out clearly. If it does not, the pipeline is wrong, not the climate.
+
+The ENSO part looks promising. Ten pacemaker runs should resolve every grid cell where the true correlation exceeds 0.1, judging from CESM2's own variability **(pilot)**. Ice→NAO is the weak point: the interval includes zero in all four models checked so far, with 100 runs each **(pilot)**. [Peings et al. (2021)](https://doi.org/10.1175/JCLI-D-20-0613.1) also found 100 runs too few. Four of our six models have at least 200, which helps. It is therefore not part of the go/no-go rule.
+
+### Known weaknesses
+
+- **A model is not the real world.** We claim something about methods, not about the Arctic. A method that fails in six realistic simulated climates has not earned trust in ours. The reverse is weaker: success in models does not guarantee success in reality.
+- **ENSO→ice has truth in only two models.** Public data offer no more that I could find.
+- **Ice-removal experiments are not like-for-like.** They impose large, lasting losses, while the methods see year-to-year changes. We compare sign and rough size only.
+
+### How this answers Reviewer 1
+
+| Objection | Where it is answered |
+|---|---|
+| Direction may be an artefact of persistence | Experiments 3 and 4 test it directly |
+| Controlling for global temperature is a problem for ENSO | Experiment 4 measures the damage |
+| Statistical causality is not physical causality | Experiment 2 supplies the physical answer, and we score against it |
+
+### Where to send it
+
+The closest relatives point to these journals:
+
+| Journal | Why it fits |
+|---|---|
+| *Earth System Dynamics* (first choice) | Published Karmouche et al.; referee reports and replies are public |
+| *Journal of Climate* | Published McGraw and Barnes, Blackport and Screen, and ForceSMIP. Also where the Arctic reviewers are |
+| *Nonlinear Processes in Geophysics* | Published Docquier et al. and Lohmann et al.; the most methodological, and a safe fallback |

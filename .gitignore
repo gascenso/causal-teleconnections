@@ -1,0 +1,17 @@
+# Data are downloaded with `teleconn download`; only the file list is tracked.
+/data/*
+!/data/manifest.csv
+/outputs/
+/build/
+/dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_tmp/
+.ruff_cache/
+.venv*/
+.vscode/
+.env
+.DS_Store
+Thumbs.db

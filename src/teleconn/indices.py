@@ -1,0 +1,46 @@
+"""Climate indices from monthly surface temperature (K) and sea-level pressure (Pa)."""
+
+import numpy as np
+import xarray as xr
+
+# South, north, west, east; longitudes run from 0 to 360.
+BOXES = {
+    "nino34": (-5, 5, 190, 240),
+    "amv": (0, 60, 280, 360),
+    "north_pacific": (30, 65, 160, 220),
+    "azores": (36, 40, 332, 340),
+    "iceland": (63, 70, 335, 344),
+}
+
+
+def box_mean(field: xr.DataArray, box: str | None = None, where=None) -> xr.DataArray:
+    """Area-weighted mean over a named box, or the globe, on a regular lat-lon grid."""
+    weights = np.cos(np.deg2rad(field.lat)) * xr.ones_like(field.lon, dtype=float)
+    if box:
+        south, north, west, east = BOXES[box]
+        lon = field.lon % 360
+        weights = weights.where(
+            (field.lat >= south) & (field.lat <= north) & (lon >= west) & (lon <= east), 0
+        )
+    if where is not None:
+        weights = weights.where(where, 0)
+    return field.weighted(weights).mean(("lat", "lon"))
+
+
+def climate_indices(ts: xr.DataArray, psl: xr.DataArray, land: xr.DataArray) -> xr.Dataset:
+    """Return monthly indices. `land` is the land fraction (0-1) on the grid of `ts`.
+
+    The indices are raw area means: seasonal cycle and warming are still in them.
+    """
+    ocean = (land < 0.5).values
+    ocean = xr.DataArray(ocean, dims=("lat", "lon"), coords={"lat": ts.lat, "lon": ts.lon})
+    hpa = psl / 100
+    return xr.Dataset(
+        {
+            "nino34": box_mean(ts, "nino34"),
+            "amv": box_mean(ts, "amv", ocean),
+            "gmst": box_mean(ts),
+            "npi": box_mean(hpa, "north_pacific"),
+            "nao": box_mean(hpa, "azores") - box_mean(hpa, "iceland"),
+        }
+    )

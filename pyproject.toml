@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "causal-teleconnections"
+version = "0.1.0"
+description = "Testing causal inference methods for climate teleconnections against climate-model experiments"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "cartopy==0.26.0",
+  "matplotlib==3.11.2",
+  "netCDF4==1.7.6",
+  "numba==0.68.1",
+  "numpy==2.5.5",
+  "obstore==0.12.1",
+  "pandas==3.1.2",
+  "scipy==1.18.1",
+  "tigramite==6.0.0.0",
+  "xarray==2026.12.0",
+  "zarr==3.5.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.8"]
+
+[project.scripts]
+teleconn = "teleconn.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --basetemp=.pytest_tmp"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,58 @@
+# causal-teleconnections
+
+Can causal inference methods detect climate teleconnections from a short observational record?
+
+Causal methods are widely used to claim that one part of the climate drives another, for
+example that El Niño changes Arctic sea ice. This project tests those methods where the answer
+is known: climate-model experiments in which one component was changed on purpose. Methods that
+pass are then applied to observations.
+
+- [docs/research_plan.md](docs/research_plan.md): motivation, questions and experiments
+- [docs/pilot.md](docs/pilot.md): pilot results behind the plan, and their limits
+
+**Status:** data ready for the go/no-go test (Experiment 2 in the plan).
+
+## Install
+
+Python 3.13 in its own conda environment. In Anaconda Navigator: **Environments > Create**, name
+it `teleconn`, choose Python 3.13, then **Open Terminal**. Or from any conda prompt:
+
+```powershell
+conda create -n teleconn python=3.13 pip
+conda activate teleconn
+python -m pip install -e ".[dev]"
+```
+
+Versions are pinned in `pyproject.toml`.
+
+## Data
+
+Run from the repository root. Nothing under `data/` is tracked except the file list.
+
+```powershell
+teleconn download                      # intervention experiments, 10.6 GB
+teleconn ensemble CESM2 IPSL-CM6A-LR   # free-running simulations, about 0.8 GB
+teleconn status
+```
+
+Every command can be stopped and run again: it continues where it left off.
+
+| Folder | Content | Source |
+|---|---|---|
+| `raw/cesm2_pacemaker` | 10 CESM2 runs with observed tropical Pacific temperatures, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) |
+| `raw/ipsl_pacemaker` | 10 IPSL runs of the same kind, 1920–2014 | CMIP6 DCPP (ESGF) |
+| `raw/ipsl_atlantic` | 50 warm and 50 cold North Atlantic runs, 10 years each | CMIP6 DCPP (ESGF) |
+| `raw/ecearth_atlantic` | 32 warm and 32 cold runs of the same kind, EC-Earth3 | CMIP6 DCPP (ESGF) |
+| `ensembles/CESM2` | 50 free-running simulations, 1920–2014 | [CESM2 Large Ensemble](https://registry.opendata.aws/ncar-cesm2-lens/) |
+| `ensembles/IPSL-CM6A-LR` | 32 free-running simulations, 1920–2014 | CMIP6 (Google Cloud) |
+
+Ensemble files hold monthly Arctic sea ice, cell areas and climate indices. ESGF downloads are
+checked against published checksums. NCAR publishes none, so those are checked by size.
+
+**CESM2 pacemaker files stamp each month at its end:** `1930-02-01` is January 1930.
+
+## Develop
+
+```powershell
+ruff check . ; ruff format . ; pytest
+```
