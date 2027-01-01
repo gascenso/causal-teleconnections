@@ -58,6 +58,7 @@ checked against published checksums. NCAR publishes none, so those are checked b
 teleconn series   # reduce all simulations to regional series in data/series/
 teleconn truth    # Experiment 2: table, figure and go/no-go decision in outputs/
 teleconn trials CESM2   # Experiments 1 and 3: every method on many records, in outputs/trials/
+teleconn scores         # their error rates: rates.csv, recovery.csv and figures in outputs/
 ```
 
 ## Develop

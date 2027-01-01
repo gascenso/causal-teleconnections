@@ -14,6 +14,7 @@ from scipy import stats
 from scipy.special import digamma
 
 NEIGHBOURS = 8  # Transfer entropy, as in the earlier manuscript.
+BLOCK = 32  # Rows handled at once. Affects speed only.
 
 
 def granger(source, target, condition=None) -> tuple[float, float]:
@@ -77,30 +78,30 @@ def _distances(points):
 def _joint_information(source, given, to_target, orders, k, table):
     """I(source, given; target) for each reordering of the rows of `source`."""
     n, dimensions = source.shape
-    out = np.zeros(len(orders))
+    total = np.zeros(len(orders))
     near, joint, smallest = np.zeros(n), np.zeros(n), np.zeros(k + 1)
-    for o, order in enumerate(orders):
-        moved = np.ascontiguousarray(source[order].T)
-        total = 0.0
-        for i in range(n):
-            near[:] = given[i]
-            for d in range(dimensions):
-                row, here = moved[d], moved[d, i]
+    # Going through the rows in blocks keeps the two large tables in the processor's cache.
+    for start in range(0, n, BLOCK):
+        for o, order in enumerate(orders):
+            moved = np.ascontiguousarray(source[order].T)
+            for i in range(start, min(start + BLOCK, n)):
+                near[:] = given[i]
+                for d in range(dimensions):
+                    row, here = moved[d], moved[d, i]
+                    for j in range(n):
+                        near[j] = max(near[j], abs(row[j] - here))
+                target = to_target[i]
                 for j in range(n):
-                    near[j] = max(near[j], abs(row[j] - here))
-            target = to_target[i]
-            for j in range(n):
-                joint[j] = max(near[j], target[j])
-            radius = max(_kth_smallest(joint, smallest) - 1e-15, 1e-15)
-            nx = ny = inside = 0
-            for j in range(n):
-                nx += near[j] <= radius
-                ny += target[j] <= radius
-                inside += joint[j] <= radius
-            # Ties at distance zero count as one neighbourhood.
-            total += table[k if radius > 1e-15 else inside] - table[nx] - table[ny]
-        out[o] = total / n + np.log(n)
-    return out
+                    joint[j] = max(near[j], target[j])
+                radius = max(_kth_smallest(joint, smallest) - 1e-15, 1e-15)
+                nx = ny = inside = 0
+                for j in range(n):
+                    nx += near[j] <= radius
+                    ny += target[j] <= radius
+                    inside += joint[j] <= radius
+                # Ties at distance zero count as one neighbourhood.
+                total[o] += table[k if radius > 1e-15 else inside] - table[nx] - table[ny]
+    return total / n + np.log(n)
 
 
 @njit(cache=True)
@@ -166,8 +167,9 @@ def phase_surrogates(series, count: int, rng: np.random.Generator) -> np.ndarray
 def causal_network(seasons, threshold: float = 0.05) -> tuple[np.ndarray, np.ndarray]:
     """PCMCI+ on (winter, season, variable), seasons being summer, autumn and winter.
 
-    Returns strength and p-value (from, to) of the arrows that end in winter and start in
-    autumn or in the same winter. p is 1 where there is no arrow in that direction.
+    Returns (2, from, to): strength and p-value of the arrows that end in winter and start in
+    autumn or in the same winter. p is 1 where there is no arrow in that direction. The second
+    result counts every link between the two, also those the method could not orient.
     """
     with contextlib.redirect_stdout(io.StringIO()):  # The import prints advice.
         from tigramite import data_processing
@@ -186,7 +188,11 @@ def causal_network(seasons, threshold: float = 0.05) -> tuple[np.ndarray, np.nda
     with warnings.catch_warnings():  # It suggests longer lags; ours are fixed in the plan.
         warnings.filterwarnings("ignore", message=".*TG201")
         found = network.run_pcmciplus(tau_min=0, tau_max=1, pc_alpha=threshold)
-    p = np.where(found["graph"] == "-->", found["p_matrix"], 1.0)
+    return tuple(_clearest(found, kept) for kept in (found["graph"] == "-->", found["graph"] != ""))
+
+
+def _clearest(found: dict, kept: np.ndarray) -> np.ndarray:
+    """Strength and p-value of the kept link with the smallest p over the lags (last axis)."""
+    p = np.where(kept, found["p_matrix"], 1.0)
     best = p.argmin(-1)[..., None]
-    strength = np.take_along_axis(found["val_matrix"], best, -1)[..., 0]
-    return strength, np.take_along_axis(p, best, -1)[..., 0]
+    return np.array([np.take_along_axis(a, best, -1)[..., 0] for a in (found["val_matrix"], p)])

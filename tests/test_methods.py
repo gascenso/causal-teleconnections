@@ -96,9 +96,11 @@ def test_network_separates_a_direct_link_from_a_shared_driver():
     seasons = rng.standard_normal((400, 3, 3))  # winter, season, variable
     seasons[:, 2, 1] += 0.8 * seasons[:, 1, 0]
     seasons[:, 2, 2] += 0.8 * seasons[:, 1, 0]
-    strength, p = methods.causal_network(seasons)
-    assert p[0, 1] < 1e-6 and p[0, 2] < 1e-6 and strength[0, 1] > 0.3
-    assert p[1, 2] > 0.01 and p[2, 1] > 0.01 and p[1, 0] > 0.01
+    seasons[:, 2, 1] += seasons[:, 2, 0]  # A link within winter, whose direction is hidden
+    (strength, p), (_, linked) = methods.causal_network(seasons)
+    assert p[0, 1] < 1e-6 and p[0, 2] < 1e-6 and strength[0, 2] > 0.3
+    assert min(p[1, 2], p[2, 1], p[1, 0]) > 0.01
+    assert linked[1, 2] > 0.01 and linked[0, 1] < 1e-6 and linked[1, 0] < 1e-6
 
 
 @pytest.mark.parametrize("n", [74, 75])

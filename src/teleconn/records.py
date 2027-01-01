@@ -21,7 +21,13 @@ COLUMN = {name: i for i, name in enumerate(SEASONS)}
 MONTHS = [COLUMN[f"month {m}"] for m in range(-5, 0)]
 INDICES = ("nino34", "amv", "nao", "gmst")  # In cross records, these come from one simulation.
 LAST_WINTER = 2014
-TREATMENTS = ("none", "trend", "global temperature", "ideal")
+TREATMENTS = (
+    "none",
+    "trend",
+    "global temperature",
+    "global temperature without El Nino",
+    "ideal",
+)
 
 
 class Record(NamedTuple):
@@ -79,6 +85,19 @@ def choose(kind: str, record: Record, runs: int, rng: np.random.Generator) -> tu
     return orders[:, :size], others[:, :size]
 
 
+def without(driver: np.ndarray, series: np.ndarray, time: np.ndarray) -> np.ndarray:
+    """Remove from `series` its part explained by `driver`, both (row, season).
+
+    The regression also contains a trend, so a shared warming is not credited to the driver.
+    """
+    out = series.copy()
+    for season in range(series.shape[1]):
+        design = np.column_stack([driver[:, season], time])
+        weight = np.linalg.lstsq(design, series[:, season], rcond=None)[0][0]
+        out[:, season] -= weight * driver[:, season]
+    return out
+
+
 def cut(data: Simulations, record: Record, treatment: str, index_runs, other_runs) -> np.ndarray:
     """One record: (variable, row, season). Rows run through the winters of each simulation."""
     end = data.values.shape[2] - (LAST_WINTER - record.last)
@@ -88,15 +107,18 @@ def cut(data: Simulations, record: Record, treatment: str, index_runs, other_run
     values = data.values[source, variable, winters]  # (variable, simulation, winter, season)
     if treatment == "ideal":
         values = values - data.forced[:, None, winters]
-    elif treatment == "trend":
-        years = np.arange(record.winters) - (record.winters - 1) / 2
+    years = np.arange(record.winters) - (record.winters - 1) / 2
+    if treatment == "trend":
         values = values - values.mean(2, keepdims=True)
         slope = np.einsum("vswc,w->vsc", values, years) / (years @ years)
         values = values - slope[:, :, None] * years[:, None]
     rows = values.reshape(len(values), -1, values.shape[-1])
     rows = rows - rows.mean(1, keepdims=True)
-    if treatment == "global temperature":
+    if treatment.startswith("global temperature"):
         world = rows[data.variables.index("gmst")]
+        if treatment.endswith("without El Nino"):
+            time = np.tile(years, record.simulations)
+            world = without(rows[data.variables.index("nino34")], world, time)
         slope = np.einsum("vrc,rc->vc", rows, world) / (world**2).sum(0)
         rows = rows - slope[:, None] * world
     return rows

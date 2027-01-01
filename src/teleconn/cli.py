@@ -6,7 +6,7 @@ from pathlib import Path
 from teleconn.download import download, is_complete, read_manifest
 from teleconn.ensembles import MODELS, save_ensemble
 from teleconn.records import RECORDS
-from teleconn.report import truth_report
+from teleconn.report import trials_report, truth_report
 from teleconn.series import EXPERIMENTS, save_series
 from teleconn.trials import run_trials
 
@@ -36,6 +36,7 @@ def main() -> None:
     trials.add_argument("models", nargs="+", choices=("CESM2", *MODELS))
     trials.add_argument("--records", nargs="+", default=list(RECORDS), choices=RECORDS)
     trials.add_argument("--workers", type=int, default=12, help="parallel processes")
+    commands.add_parser("scores", help="Experiments 1 and 3: error rates and figures")
     args = parser.parse_args()
     if args.command == "download":
         download(args.data, args.groups)
@@ -50,5 +51,7 @@ def main() -> None:
     elif args.command == "trials":
         for model in args.models:
             run_trials(args.data, Path("outputs"), model, args.records, args.workers)
+    elif args.command == "scores":
+        trials_report(args.data, Path("outputs"))
     else:
         status(args.data)

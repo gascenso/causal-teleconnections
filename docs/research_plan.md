@@ -213,7 +213,7 @@ This covers what the Arctic literature actually uses. Adding newer algorithms wo
 
 **Only some methods give a sign.** Transfer entropy and cross mapping return a strength, not "more" or "less" ice. They are scored on presence and direction only. The sign of an information flow means "more or less predictable", not "more or less ice", so it is not scored either.
 
-**Handling warming.** Each method is run with four treatments: nothing, linear trend removed, global temperature controlled for, and the ensemble average removed. The last is the ideal case, because averaging all members isolates the warming signal. It is impossible in the real world, so it shows the best any method could do. A fifth option, one of the better single-record methods from ForceSMIP, can be added if the simple ones perform badly.
+**Handling warming.** Each method is run with five treatments: nothing, linear trend removed, global temperature controlled for, the same after taking El Niño out of it, and the ensemble average removed. The last is the ideal case, because averaging all members isolates the warming signal. It is impossible in the real world, so it shows the best any method could do. A further option, one of the better single-record methods from ForceSMIP, can be added if the simple ones perform badly.
 
 ### 3.6 The five experiments
 
@@ -231,7 +231,7 @@ A trustworthy combination of method and warming treatment should report about 5%
 
 Why not just shuffle the years? That would destroy the warming and the persistence, which are what cause false alarms. Swapping between replicates is an established statistical idea ([Yuan and Shou, 2023](https://doi.org/10.1101/2023.03.13.531689)). Large ensembles provide the replicates.
 
-- *Configuration:* 6 models × 2 record lengths (45 and 75 years) × 4 warming treatments × 8 method setups × about 44 index–target–direction combinations × 500 random pairs. About 8 million tests. Longer records are added with fewer pairs.
+- *Configuration:* 6 models × 2 record lengths (45 and 75 years) × 5 warming treatments × 8 method setups × about 44 index–target–direction combinations × 500 random pairs. About 10 million tests. Longer records are added with fewer pairs.
 - *Output:* false-alarm rate for each method and treatment.
 
 **Experiment 2: establish the truth (Q2).** For each link and model, compute the effect from the intervention runs with a 95% interval:
@@ -301,7 +301,8 @@ Written before any of these tests was run. The commit history shows the order.
 1. *None.*
 2. *Trend:* linear trend removed, for each simulation in the record.
 3. *Global temperature:* regression on the same season's global temperature removed. In cross pairs it comes from the simulation that supplies the indices.
-4. *Ideal:* average of all free-running simulations removed.
+4. *Global temperature without El Niño:* as 3, after removing El Niño's own imprint from the global temperature by regression.
+5. *Ideal:* average of all free-running simulations removed. Impossible with real data.
 
 **Methods.** X is the supposed driver, Y the supposed target.
 
@@ -329,7 +330,12 @@ Written before any of these tests was run. The commit history shows the order.
 - *Years needed:* record length at which the hit rate reaches 80%, interpolated on a logarithmic axis.
 - *Intervals:* simulations are resampled, not draws, because draws share simulations. For joined records, which overlap heavily, the interval assumes only as many independent records as there are disjoint ones.
 
-**Order.** Run on CESM2, fix any errors, and commit. After that commit nothing in this section changes, and the other five models are analysed.
+**Added while developing on CESM2,** after seeing its 45-year results:
+
+- *Treatment 4.* Treatment 3 produced many false "El Niño → ice" links, because El Niño is part of the global temperature. The complete CESM2 results showed that treatment 4 is only a partial remedy: global temperature still contains the previous winter's El Niño and the NAO. It is kept unchanged.
+- *PCMCI+ with direction ignored,* as an extra row. It separates links that were missed from links that were found but not oriented.
+
+**Order.** Run on CESM2, fix any errors, and commit. After that commit nothing in this section changes, and the other five models are analysed. That commit is titled "Freeze the setup of Experiments 1 and 3".
 
 **Not covered yet.** September ice is left for a later sensitivity check.
 

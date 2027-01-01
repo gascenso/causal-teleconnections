@@ -40,6 +40,7 @@ METHODS = [
     "information flow",
     "cross mapping",
     "PCMCI+",
+    "PCMCI+, direction ignored",
 ]
 SURROGATES = 200
 SURROGATES_LONG = 100  # From 300 years.
@@ -118,11 +119,12 @@ def apply_methods(rows, raw, names, targets, winters, treatment, rng) -> np.ndar
     for target in targets:
         group = [*(DRIVERS if target != PRESSURE else DRIVERS[:2]), target]
         network = rows[[at[name] for name in group]][:, :, steps].transpose(1, 2, 0)
-        strength, p = methods.causal_network(network)
+        arrows, any_link = methods.causal_network(network)
         for column, pair in enumerate(pairs):
             if target in pair:
                 place = group.index(pair[0]), group.index(pair[1])
-                out[:, 7, column] = strength[place], p[place]
+                out[:, 7, column] = arrows[:, *place]
+                out[:, 8, column] = any_link[:, *place]
     return out
 
 

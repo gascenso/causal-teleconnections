@@ -62,7 +62,7 @@ def test_early_record_ends_in_1969():
     assert len(rows) == 45 and rows.argmax() == 44
 
 
-@pytest.mark.parametrize("treatment", ["trend", "global temperature", "ideal"])
+@pytest.mark.parametrize("treatment", records.TREATMENTS[1:])
 def test_treatments_remove_a_shared_warming(treatment):
     rng = np.random.default_rng(0)
     values, names = seasonal(simulated())
@@ -72,3 +72,22 @@ def test_treatments_remove_a_shared_warming(treatment):
     runs = np.array([0, 1]), np.array([2, 3])
     before, after = (cut(data, RECORDS["150"], t, *runs)[0].std(0) for t in ("none", treatment))
     assert (before > 2).all() and (after < 0.3).all()
+
+
+def test_global_temperature_brings_el_nino_into_the_ice_unless_it_is_removed_first():
+    rng = np.random.default_rng(0)
+    values, names = seasonal(simulated())
+    warming = np.linspace(0, 1, values.shape[2])[:, None]
+    values = values + 0.01 * rng.standard_normal(values.shape)
+    el_nino = rng.standard_normal((len(values), values.shape[2], 1))
+    values[:, names.index("nino34")] += el_nino
+    values[:, names.index("gmst")] += warming + 0.1 * el_nino
+    values[:, names.index("A")] -= warming
+    data = Simulations(values, values.mean(0), names)
+    link = {}
+    for treatment in records.TREATMENTS[2:4]:
+        rows = cut(data, RECORDS["75"], treatment, np.array([0]), np.array([1]))
+        pair = rows[[names.index("nino34"), names.index("A")]][..., COLUMN["winter"]]
+        link[treatment] = np.corrcoef(pair)[0, 1]
+    assert link["global temperature"] > 0.5
+    assert abs(link["global temperature without El Nino"]) < 0.3
