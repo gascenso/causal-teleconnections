@@ -295,6 +295,8 @@ The only outcome that kills the paper is **experiments too noisy to say what the
 
 ### Step 1 is a go/no-go test
 
+> **Result: GO.** See [go_no_go.md](go_no_go.md).
+
 Run Experiment 2 only.
 
 - **Go** if the ENSO→ice effect is clear in at least one region in both available models, **and** the Atlantic→ice effect is clear in at least two of three.

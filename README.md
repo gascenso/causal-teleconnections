@@ -9,8 +9,9 @@ pass are then applied to observations.
 
 - [docs/research_plan.md](docs/research_plan.md): motivation, questions and experiments
 - [docs/pilot.md](docs/pilot.md): pilot results behind the plan, and their limits
+- [docs/go_no_go.md](docs/go_no_go.md): what the model experiments say the true effects are
 
-**Status:** data ready for the go/no-go test (Experiment 2 in the plan).
+**Status:** go/no-go passed (Experiment 2). Next: false alarms and recovery (Experiments 1 and 3).
 
 ## Install
 
@@ -35,7 +36,7 @@ teleconn ensemble CESM2 IPSL-CM6A-LR   # free-running simulations, about 0.8 GB
 teleconn status
 ```
 
-Every command can be stopped and run again: it continues where it left off.
+The download and ensemble commands can be stopped and run again: they continue where they left off.
 
 | Folder | Content | Source |
 |---|---|---|
@@ -50,6 +51,13 @@ Ensemble files hold monthly Arctic sea ice, cell areas and climate indices. ESGF
 checked against published checksums. NCAR publishes none, so those are checked by size.
 
 **CESM2 pacemaker files stamp each month at its end:** `1930-02-01` is January 1930.
+
+## Analyses
+
+```powershell
+teleconn series   # reduce all simulations to regional series in data/series/
+teleconn truth    # Experiment 2: table, figure and go/no-go decision in outputs/
+```
 
 ## Develop
 
