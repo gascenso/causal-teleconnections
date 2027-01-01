@@ -302,6 +302,15 @@ Run Experiment 2 only.
 
 The positive control (L0) must also come out clearly. If it does not, the pipeline is wrong, not the climate.
 
+**Choices fixed before the analysis was run** (the commit history shows the order):
+
+- **Seasons.** The driver is the October–December mean. The decision uses ice in the following January–March. Ice in the following September is reported but does not count.
+- **Regions.** The eight regions of section 3.4 and the whole Arctic, as latitude–longitude boxes in `regions.py`. A region is skipped if its year-to-year standard deviation is below 1% of its ocean area.
+- **ENSO effect.** For each pacemaker run, subtract the free-running average from the ice and regress the rest on the imposed Niño3.4. The effect is the mean slope over the runs. Its interval uses the spread between runs, widened for the error in the free-running average.
+- **Atlantic effect.** Each warm run has a cold twin that starts from the same state, and every pair starts from a different one. The effect is the mean warm-minus-cold difference over the pairs, leaving out the first year. The imposed states are one standard deviation above and below normal, so half the difference is the effect of one standard deviation.
+- **Labels.** *Present*: p < 0.05 after false-discovery correction over the regions of one model and season. *Negligible*: the 95% interval lies within ±0.1 standard deviations of ice per standard deviation of the driver, which is 1% of the variance. *Undetermined*: anything else.
+- **Placebo.** The same calculation is repeated on runs where the effect is zero by construction: free-running simulations treated as pacemaker runs, and cold Atlantic runs paired with each other. A link should be reported in about 5% of these repeats.
+
 The ENSO part looks promising. Ten pacemaker runs should resolve every grid cell where the true correlation exceeds 0.1, judging from CESM2's own variability **(pilot)**. Ice→NAO is the weak point: the interval includes zero in all four models checked so far, with 100 runs each **(pilot)**. [Peings et al. (2021)](https://doi.org/10.1175/JCLI-D-20-0613.1) also found 100 runs too few. Four of our six models have at least 200, which helps. It is therefore not part of the go/no-go rule.
 
 ### Known weaknesses

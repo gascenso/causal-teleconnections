@@ -33,7 +33,7 @@ def test_index_signs_and_ocean_mask():
     low_iceland = grid(lon, np.where((LAT[:, None] > 50) & (lon > 0), 99000.0, 101000.0))
     land = grid(lon, np.where(lon > 320, 1.0, 0.0) * np.ones((LAT.size, 1)))
     ts = grid(lon, np.where(lon > 320, 400.0, 290.0) * np.ones((LAT.size, 1)))
-    index = climate_indices(ts, low_iceland, land)
+    index = climate_indices(ts, land, low_iceland)
     assert float(index.nao) == pytest.approx(20)
     assert float(index.amv) == pytest.approx(290)
 

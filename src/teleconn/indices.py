@@ -27,20 +27,22 @@ def box_mean(field: xr.DataArray, box: str | None = None, where=None) -> xr.Data
     return field.weighted(weights).mean(("lat", "lon"))
 
 
-def climate_indices(ts: xr.DataArray, psl: xr.DataArray, land: xr.DataArray) -> xr.Dataset:
+def climate_indices(ts: xr.DataArray, land: xr.DataArray, psl=None) -> xr.Dataset:
     """Return monthly indices. `land` is the land fraction (0-1) on the grid of `ts`.
 
-    The indices are raw area means: seasonal cycle and warming are still in them.
+    The indices are raw area means: seasonal cycle and warming are still in them. Those that
+    need pressure are left out when `psl` is missing.
     """
-    ocean = (land < 0.5).values
-    ocean = xr.DataArray(ocean, dims=("lat", "lon"), coords={"lat": ts.lat, "lon": ts.lon})
-    hpa = psl / 100
-    return xr.Dataset(
-        {
-            "nino34": box_mean(ts, "nino34"),
-            "amv": box_mean(ts, "amv", ocean),
-            "gmst": box_mean(ts),
-            "npi": box_mean(hpa, "north_pacific"),
-            "nao": box_mean(hpa, "azores") - box_mean(hpa, "iceland"),
-        }
+    ocean = xr.DataArray(
+        land.values < 0.5, dims=("lat", "lon"), coords={"lat": ts.lat, "lon": ts.lon}
     )
+    index = {
+        "nino34": box_mean(ts, "nino34"),
+        "amv": box_mean(ts, "amv", ocean),
+        "gmst": box_mean(ts),
+    }
+    if psl is not None:
+        hpa = psl / 100
+        index["npi"] = box_mean(hpa, "north_pacific")
+        index["nao"] = box_mean(hpa, "azores") - box_mean(hpa, "iceland")
+    return xr.Dataset(index)

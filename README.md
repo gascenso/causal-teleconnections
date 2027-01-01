@@ -15,11 +15,11 @@ pass are then applied to observations.
 ## Install
 
 Python 3.13 in its own conda environment. In Anaconda Navigator: **Environments > Create**, name
-it `teleconn`, choose Python 3.13, then **Open Terminal**. Or from any conda prompt:
+it `causal-tele`, choose Python 3.13, then **Open Terminal**. Or from any conda prompt:
 
 ```powershell
-conda create -n teleconn python=3.13 pip
-conda activate teleconn
+conda create -n causal-tele python=3.13 pip
+conda activate causal-tele
 python -m pip install -e ".[dev]"
 ```
 

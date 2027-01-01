@@ -20,11 +20,20 @@ from teleconn.indices import climate_indices
 
 CESM2 = "https://ncar-cesm2-lens.s3.amazonaws.com/atm/monthly/cesm2LE-historical-cmip6-{}.zarr"
 CMIP6 = "https://storage.googleapis.com/cmip6/"
-# CMIP6 model: institution and the run that holds its fixed fields.
-MODELS = {
-    "IPSL-CM6A-LR": ("IPSL", "CMIP6/CMIP/IPSL/IPSL-CM6A-LR/1pctCO2/r1i1p1f1"),
+# CMIP6 models with a free-running ensemble, and their institutions.
+MODELS = {"IPSL-CM6A-LR": "IPSL"}
+# CMIP6 folders with each model's land percentage and ocean cell area.
+FIXED = {
+    "CESM2": {"sftlf": "CMIP/NCAR/CESM2/amip/r1i1p1f1/fx/sftlf/gn"},
+    "IPSL-CM6A-LR": {
+        "sftlf": "CMIP/IPSL/IPSL-CM6A-LR/1pctCO2/r1i1p1f1/fx/sftlf/gr",
+        "areacello": "CMIP/IPSL/IPSL-CM6A-LR/1pctCO2/r1i1p1f1/Ofx/areacello/gn",
+    },
+    "EC-Earth3": {
+        "sftlf": "CMIP/EC-Earth-Consortium/EC-Earth3/amip/r1i1p1f1/fx/sftlf/gr",
+        "areacello": "CMIP/EC-Earth-Consortium/EC-Earth3/abrupt-4xCO2/r3i1p1f1/Ofx/areacello/gn",
+    },
 }
-CESM2_LAND = "CMIP6/CMIP/NCAR/CESM2/amip/r1i1p1f1/fx/sftlf/gn"
 MONTHS = pd.date_range("1920-01", "2014-12", freq="MS")
 SOUTHERN_LIMIT = 45
 EARTH_RADIUS = 6.371e6
@@ -45,6 +54,16 @@ def list_folders(prefix: str) -> list[str]:
 def open_latest(prefix: str) -> xr.Dataset:
     """Open the newest version of a CMIP6 variable."""
     return open_zarr(CMIP6 + max(list_folders(prefix)))
+
+
+def fixed_field(model: str, name: str) -> xr.DataArray:
+    return open_latest(f"CMIP6/{FIXED[model][name]}")[name].load()
+
+
+def coordinate(data: xr.Dataset, kind: str) -> np.ndarray:
+    """Find the two-dimensional latitude or longitude, whatever the model calls it."""
+    names = {"lat": ("nav_lat", "latitude", "lat"), "lon": ("nav_lon", "longitude", "lon")}
+    return next(data[name].values for name in names[kind] if name in data)
 
 
 def study_period(field: xr.DataArray) -> xr.DataArray:
@@ -69,13 +88,14 @@ def arctic_ice(ice: xr.DataArray, area: xr.DataArray, lat, lon) -> xr.Dataset:
     rows = slice(rows.min(), rows.max() + 1)
     north = lat[rows] >= SOUTHERN_LIMIT
     values = np.where(north, ice.values[:, rows], np.nan).astype("float32")
+    time = ice.time.values
     grid = {"lat": (("y", "x"), lat[rows]), "lon": (("y", "x"), lon[rows] % 360)}
     return xr.Dataset(
         {
             "ice": (("time", "y", "x"), values, {"units": "1", "long_name": "sea-ice fraction"}),
             "area": (("y", "x"), np.asarray(area)[rows].astype("float32"), {"units": "m2"}),
         },
-        coords=grid | {"time": MONTHS},
+        coords=grid | {"time": time},
     )
 
 
@@ -89,32 +109,34 @@ def load_cesm2(member: str) -> xr.Dataset:
         study_period(open_zarr(CESM2.format(name))[name].isel(member_id=index))
         for name in ("ICEFRAC", "TS", "PSL")
     )
-    land = open_latest(CESM2_LAND).sftlf.load() / 100
+    land = fixed_field("CESM2", "sftlf") / 100
+    return cesm2_ice(ice).merge(climate_indices(ts, land, psl))
+
+
+def cesm2_ice(ice: xr.DataArray) -> xr.Dataset:
+    """Crop CESM2 ice, which is given on the regular atmosphere grid."""
     lat, lon = np.meshgrid(ice.lat, ice.lon, indexing="ij")
     area = regular_cell_area(ice.lat, ice.lon).transpose("lat", "lon")
-    return arctic_ice(ice, area, lat, lon).merge(climate_indices(ts, psl, land))
+    return arctic_ice(ice, area, lat, lon)
 
 
 def cmip6_members(model: str) -> list[str]:
-    runs = list_folders(f"CMIP6/CMIP/{MODELS[model][0]}/{model}/historical")
+    runs = list_folders(f"CMIP6/CMIP/{MODELS[model]}/{model}/historical")
     return [run.split("/")[-1] for run in runs]
 
 
 def load_cmip6(model: str, member: str) -> xr.Dataset:
-    institution, fixed = MODELS[model]
-    run = f"CMIP6/CMIP/{institution}/{model}/historical/{member}"
+    run = f"CMIP6/CMIP/{MODELS[model]}/{model}/historical/{member}"
     # Folder names end in the grid label, which differs between models.
     native = open_latest(list_folders(f"{run}/SImon/siconc")[0])
     ts, psl = (
         study_period(open_latest(list_folders(f"{run}/Amon/{name}")[0])[name])
         for name in ("ts", "psl")
     )
-    land = open_latest(list_folders(f"{fixed}/fx/sftlf")[0]).sftlf.load() / 100
-    area = open_latest(list_folders(f"{fixed}/Ofx/areacello")[0]).areacello.load()
-    lat = next(native[name] for name in ("nav_lat", "latitude", "lat") if name in native)
-    lon = next(native[name] for name in ("nav_lon", "longitude", "lon") if name in native)
     ice = study_period(native.siconc) / 100
-    return arctic_ice(ice, area, lat, lon).merge(climate_indices(ts, psl, land))
+    area = fixed_field(model, "areacello")
+    arctic = arctic_ice(ice, area, coordinate(native, "lat"), coordinate(native, "lon"))
+    return arctic.merge(climate_indices(ts, fixed_field(model, "sftlf") / 100, psl))
 
 
 def members(model: str) -> list[str]:
