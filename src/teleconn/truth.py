@@ -10,6 +10,8 @@ import pandas as pd
 import xarray as xr
 from scipy import stats
 
+from teleconn.regions import WHOLE_ARCTIC
+
 OND, JFM, SEP = slice(9, 12), slice(0, 3), slice(8, 9)
 SEASONS = {"winter": JFM, "September": SEP}
 NEGLIGIBLE = 0.1  # Standard deviations of ice per standard deviation of the driver.
@@ -67,8 +69,9 @@ def table(names, interval, scale, per_unit, **keys) -> pd.DataFrame:
 
 
 def eligible(series: xr.Dataset, sd: np.ndarray) -> np.ndarray:
-    """Regions whose ice varies enough in this season to be tested."""
-    return sd >= MINIMUM_VARIABILITY * series.ocean_area.values
+    """Regions whose ice varies enough in this season to be tested, plus the whole Arctic."""
+    varies = sd >= MINIMUM_VARIABILITY * series.ocean_area.values
+    return varies | (series.region.values == WHOLE_ARCTIC)
 
 
 def enso_effects(data: Path, model: str) -> pd.DataFrame:
