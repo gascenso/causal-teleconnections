@@ -5,7 +5,7 @@ import xarray as xr
 
 from teleconn import truth
 from teleconn.regions import NAMES, region_masks
-from teleconn.series import read
+from teleconn.series import read, reduce_run
 
 
 def test_regions_do_not_overlap_and_contain_known_places():
@@ -24,6 +24,22 @@ def test_regions_do_not_overlap_and_contain_known_places():
     }
     for name, (north, east) in places.items():
         assert masks[NAMES.index(name), int(north - 45), int(east)], name
+
+
+def test_ice_area_ignores_blank_land_cells():
+    lat, lon = np.array([[75.0, 75.0, 75.0]]), np.array([[40.0, 42.0, 200.0]])
+    ice = np.array([[[0.5, np.nan, 1.0]], [[1.0, np.nan, 1.0]]])
+    run = xr.Dataset(
+        {
+            "ice": (("time", "y", "x"), ice),
+            "area": (("y", "x"), np.array([[1e12, np.nan, 2e12]])),
+            "nino34": ("time", [0.0, 0.0]),
+        },
+        coords={"lat": (("y", "x"), lat), "lon": (("y", "x"), lon)},
+    )
+    area = reduce_run(run, region_masks(lat, lon)).ice_area
+    assert area.sel(region="Barents-Kara").values.tolist() == [0.5, 1.0]
+    assert area.sel(region="Whole Arctic").values.tolist() == [2.5, 3.0]
 
 
 def test_files_are_joined_in_order_with_rebuilt_months(tmp_path):

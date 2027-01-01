@@ -103,7 +103,8 @@ def ocean_fraction(model: str, run: xr.Dataset) -> np.ndarray:
 
 def reduce_run(run: xr.Dataset, masks: np.ndarray) -> xr.Dataset:
     """Ice area by region (million km2) next to the climate indices."""
-    weights = (masks * run.area.values).reshape(len(masks), -1) / 1e12
+    area = np.nan_to_num(run.area.values)  # Some models leave land blank.
+    weights = (masks * area).reshape(len(masks), -1) / 1e12
     ice = np.nan_to_num(run.ice.values).reshape(run.sizes["time"], -1) @ weights.T
     reduced = run.drop_vars(["ice", "area", "lat", "lon"])
     return reduced.assign(ice_area=(("time", "region"), ice)).assign_coords(region=NAMES)
