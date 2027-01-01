@@ -2,13 +2,14 @@
 
 import re
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-from teleconn.ensembles import arctic_ice, cesm2_ice, coordinate, fixed_field
+from teleconn.ensembles import MODELS, arctic_ice, cesm2_ice, coordinate, fixed_field
 from teleconn.indices import climate_indices
 from teleconn.regions import NAMES, region_masks
 
@@ -67,8 +68,9 @@ def dcpp(data: Path, group: str, model: str, experiment: str, start: str) -> Run
 
 IPSL, ECEARTH = "IPSL-CM6A-LR", "EC-Earth3"
 EXPERIMENTS = {
-    "CESM2_free": ("CESM2", lambda data: free_running(data, "CESM2")),
-    "IPSL-CM6A-LR_free": (IPSL, lambda data: free_running(data, IPSL)),
+    **{
+        f"{model}_free": (model, partial(free_running, model=model)) for model in ("CESM2", *MODELS)
+    },
     "CESM2_pacemaker": ("CESM2", cesm2_pacemaker),
     "IPSL-CM6A-LR_pacemaker": (
         IPSL,

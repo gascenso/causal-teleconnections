@@ -20,8 +20,15 @@ from teleconn.indices import climate_indices
 
 CESM2 = "https://ncar-cesm2-lens.s3.amazonaws.com/atm/monthly/cesm2LE-historical-cmip6-{}.zarr"
 CMIP6 = "https://storage.googleapis.com/cmip6/"
-# CMIP6 models with a free-running ensemble, and their institutions.
-MODELS = {"IPSL-CM6A-LR": "IPSL"}
+# CMIP6 models with a free-running ensemble: institution, and the model variant to use.
+# CanESM5 has two variants with slightly different climates. Its ice-removal runs use p2.
+MODELS = {
+    "IPSL-CM6A-LR": ("IPSL", "p1"),
+    "EC-Earth3": ("EC-Earth-Consortium", "p1"),
+    "CanESM5": ("CCCma", "p2"),
+    "MIROC6": ("MIROC", "p1"),
+    "CNRM-CM6-1": ("CNRM-CERFACS", "p1"),
+}
 # CMIP6 folders with each model's land percentage and ocean cell area.
 FIXED = {
     "CESM2": {"sftlf": "CMIP/NCAR/CESM2/amip/r1i1p1f1/fx/sftlf/gn"},
@@ -33,7 +40,20 @@ FIXED = {
         "sftlf": "CMIP/EC-Earth-Consortium/EC-Earth3/amip/r1i1p1f1/fx/sftlf/gr",
         "areacello": "CMIP/EC-Earth-Consortium/EC-Earth3/abrupt-4xCO2/r3i1p1f1/Ofx/areacello/gn",
     },
+    "CanESM5": {
+        "sftlf": "CMIP/CCCma/CanESM5/esm-piControl/r1i1p1f1/fx/sftlf/gn",
+        "areacello": "CMIP/CCCma/CanESM5/esm-piControl/r1i1p1f1/Ofx/areacello/gn",
+    },
+    "MIROC6": {
+        "sftlf": "CMIP/MIROC/MIROC6/historical/r6i1p1f1/fx/sftlf/gn",
+        "areacello": "FAFMIP/MIROC/MIROC6/faf-water/r1i1p1f1/Ofx/areacello/gn",
+    },
+    "CNRM-CM6-1": {
+        "sftlf": "CMIP/CNRM-CERFACS/CNRM-CM6-1/piControl/r1i1p1f2/fx/sftlf/gr",
+        "areacello": "CMIP/CNRM-CERFACS/CNRM-CM6-1/1pctCO2/r1i1p1f2/Ofx/areacello/gn",
+    },
 }
+VARIABLES = ("SImon/siconc", "Amon/ts", "Amon/psl")
 MONTHS = pd.date_range("1920-01", "2014-12", freq="MS")
 SOUTHERN_LIMIT = 45
 EARTH_RADIUS = 6.371e6
@@ -45,10 +65,17 @@ def open_zarr(url: str) -> xr.Dataset:
 
 
 def list_folders(prefix: str) -> list[str]:
-    """List the sub-folders of a folder in the CMIP6 bucket."""
-    query = urlencode({"prefix": prefix.rstrip("/") + "/", "delimiter": "/", "maxResults": 1000})
-    with urlopen(f"https://storage.googleapis.com/storage/v1/b/cmip6/o?{query}") as response:
-        return [p.rstrip("/") for p in json.load(response).get("prefixes", [])]
+    """List the sub-folders of a folder in the CMIP6 bucket. Long lists come in pages."""
+    query = {"prefix": prefix.rstrip("/") + "/", "delimiter": "/", "maxResults": 1000}
+    folders = []
+    while True:
+        url = f"https://storage.googleapis.com/storage/v1/b/cmip6/o?{urlencode(query)}"
+        with urlopen(url) as response:
+            page = json.load(response)
+        folders += [p.rstrip("/") for p in page.get("prefixes", [])]
+        if "nextPageToken" not in page:
+            return folders
+        query["pageToken"] = page["nextPageToken"]
 
 
 def open_latest(prefix: str) -> xr.Dataset:
@@ -67,8 +94,11 @@ def coordinate(data: xr.Dataset, kind: str) -> np.ndarray:
 
 
 def study_period(field: xr.DataArray) -> xr.DataArray:
-    """Select 1920-2014 from a historical run, which always covers 1850-2014."""
-    if field.sizes["time"] != 165 * 12:
+    """Select 1920-2014 from a historical run covering 1850-2014.
+
+    Some EC-Earth3 files also contain December 1849.
+    """
+    if field.sizes["time"] not in (165 * 12, 165 * 12 + 1):
         raise ValueError(f"Expected 1980 months, found {field.sizes['time']}")
     return field.isel(time=slice(-len(MONTHS), None)).load().assign_coords(time=MONTHS)
 
@@ -121,22 +151,24 @@ def cesm2_ice(ice: xr.DataArray) -> xr.Dataset:
 
 
 def cmip6_members(model: str) -> list[str]:
-    runs = list_folders(f"CMIP6/CMIP/{MODELS[model]}/{model}/historical")
-    return [run.split("/")[-1] for run in runs]
+    """Simulations that provide every variable."""
+    institution, variant = MODELS[model]
+    runs = list_folders(f"CMIP6/CMIP/{institution}/{model}/historical")
+    runs = [run for run in runs if f"{variant}f" in run.split("/")[-1]]
+    with ThreadPoolExecutor(16) as pool:
+        complete = pool.map(lambda run: all(list_folders(f"{run}/{v}") for v in VARIABLES), runs)
+    return [run.split("/")[-1] for run, kept in zip(runs, complete, strict=True) if kept]
 
 
 def load_cmip6(model: str, member: str) -> xr.Dataset:
-    run = f"CMIP6/CMIP/{MODELS[model]}/{model}/historical/{member}"
+    run = f"CMIP6/CMIP/{MODELS[model][0]}/{model}/historical/{member}"
     # Folder names end in the grid label, which differs between models.
-    native = open_latest(list_folders(f"{run}/SImon/siconc")[0])
-    ts, psl = (
-        study_period(open_latest(list_folders(f"{run}/Amon/{name}")[0])[name])
-        for name in ("ts", "psl")
-    )
+    native, ts, psl = (open_latest(list_folders(f"{run}/{name}")[0]) for name in VARIABLES)
     ice = study_period(native.siconc) / 100
     area = fixed_field(model, "areacello")
     arctic = arctic_ice(ice, area, coordinate(native, "lat"), coordinate(native, "lon"))
-    return arctic.merge(climate_indices(ts, fixed_field(model, "sftlf") / 100, psl))
+    land = fixed_field(model, "sftlf") / 100
+    return arctic.merge(climate_indices(study_period(ts.ts), land, study_period(psl.psl)))
 
 
 def members(model: str) -> list[str]:

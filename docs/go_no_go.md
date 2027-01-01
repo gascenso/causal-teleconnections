@@ -46,7 +46,7 @@ September, are in `outputs/truth.csv`.
 
 These are exploratory, from a one-off script. Experiment 3 will repeat them properly.
 
-- At least 9 of 10 pacemaker runs agree on the sign of every El Niño link above, and leaving out
+- At least 9 of 10 imposed-Pacific runs agree on the sign of every El Niño link above, and leaving out
   any single run changes little.
 - Lagged regression over all free-running winters (4,200 in CESM2, 3,008 in IPSL) falls inside
   the experiment's interval for every El Niño link above.

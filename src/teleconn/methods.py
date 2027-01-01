@@ -1,94 +1,155 @@
-"""Bivariate causal measures. Series are 1-D arrays with one value per time step.
+"""Tests of a link from one series to another. Each returns the strength and a p-value.
 
-PCMCI+ comes from the tigramite package.
+Rows are winters. A record may join several simulations, so every function takes values that
+were already paired within a simulation and never looks at neighbouring rows.
 """
+
+import contextlib
+import io
+import warnings
 
 import numpy as np
 from numba import njit
 from scipy import stats
 from scipy.special import digamma
 
+NEIGHBOURS = 8  # Transfer entropy, as in the earlier manuscript.
 
-def granger(source, target, condition) -> tuple[float, float]:
-    """Partial correlation of source and target given `condition` (n, variables), and p-value.
+
+def granger(source, target, condition=None) -> tuple[float, float]:
+    """Partial correlation of source and target given `condition` (n, variables).
 
     With an earlier source and the target's own past in `condition`, this is the linear
-    Granger test.
+    Granger test. Without `condition` it is the ordinary correlation test.
     """
-    design = np.column_stack([np.ones(len(source)), condition])
+    n = len(source)
+    design = np.ones((n, 1)) if condition is None else np.column_stack([np.ones(n), condition])
     basis, _ = np.linalg.qr(design)
     x = source - basis @ (basis.T @ source)
     y = target - basis @ (basis.T @ target)
     r = x @ y / np.sqrt((x @ x) * (y @ y))
-    freedom = len(source) - design.shape[1] - 1
+    freedom = n - design.shape[1] - 1
     return r, 2 * stats.t.sf(abs(r) * np.sqrt(freedom / (1 - r**2)), freedom)
 
 
-def transfer_entropy(source, target, condition, neighbours: int = 8) -> float:
+def information_flow(source, target, later_target) -> tuple[float, float]:
+    """Liang (2014) information flow in nats per step, with its maximum-likelihood error."""
+    x, y = source - source.mean(), target - target.mean()
+    change = later_target - target
+    design = np.column_stack([y, x])
+    inverse = np.linalg.inv(design.T @ design)
+    weights = inverse @ (design.T @ (change - change.mean()))
+    rest = change - change.mean() - design @ weights
+    error = np.sqrt((rest @ rest) / len(x) * inverse[1, 1])
+    flow = weights[1] * (x @ y) / (y @ y)
+    return flow, 2 * stats.norm.sf(abs(weights[1] / error))
+
+
+def transfer_entropy(source, target, condition, shuffles: int = 0, rng=None) -> tuple:
     """Conditional mutual information I(source; target | condition) in nats.
 
     Inputs have shape (n, dimensions). Nearest-neighbour estimate, as in the earlier
     manuscript: I(source, condition; target) - I(condition; target). It can be negative.
+    The p-value compares it with records in which the rows of `source` are shuffled.
     """
-    table = digamma(np.maximum(np.arange(len(source) + 1), 1))
-    given = _distances(np.asarray(condition, float))
-    both = np.maximum(given, _distances(np.asarray(source, float)))
-    to_target = _distances(np.asarray(target, float))
-    joint = _mutual_information(both, to_target, neighbours, table)
-    return joint - _mutual_information(given, to_target, neighbours, table)
+    source, n = np.asarray(source, float), len(source)
+    table = digamma(np.maximum(np.arange(n + 1), 1))
+    given, to_target = (_distances(np.asarray(a, float)) for a in (condition, target))
+    order = np.arange(n)
+    orders = np.array([order, *(rng.permutation(n) for _ in range(shuffles))])
+    joint = _joint_information(source, given, to_target, orders, NEIGHBOURS, table)
+    alone = _joint_information(np.zeros((n, 1)), given, to_target, orders[:1], NEIGHBOURS, table)
+    return joint[0] - alone[0], _share_above(joint)
 
 
-@njit
+@njit(cache=True)
 def _distances(points):
     n = len(points)
     out = np.zeros((n, n))
     for i in range(n):
         for j in range(n):
-            out[i, j] = np.abs(points[i] - points[j]).max()
+            for a, b in zip(points[i], points[j]):  # noqa: B905 (numba has no strict)
+                out[i, j] = max(out[i, j], abs(a - b))
     return out
 
 
-@njit
-def _mutual_information(dx, dy, k, table):
-    n = len(dx)
-    joint = np.maximum(dx, dy)
-    total = 0.0
-    for i in range(n):
-        radius = max(np.sort(joint[i])[k] - 1e-15, 1e-15)
-        # Ties at distance zero count as one neighbourhood.
-        inside = k if radius > 1e-15 else (joint[i] <= radius).sum()
-        nx, ny = (dx[i] <= radius).sum(), (dy[i] <= radius).sum()
-        total += table[inside] + np.log(n) - table[nx] - table[ny]
-    return total / n
+@njit(cache=True)
+def _joint_information(source, given, to_target, orders, k, table):
+    """I(source, given; target) for each reordering of the rows of `source`."""
+    n, dimensions = source.shape
+    out = np.zeros(len(orders))
+    near, joint, smallest = np.zeros(n), np.zeros(n), np.zeros(k + 1)
+    for o, order in enumerate(orders):
+        moved = np.ascontiguousarray(source[order].T)
+        total = 0.0
+        for i in range(n):
+            near[:] = given[i]
+            for d in range(dimensions):
+                row, here = moved[d], moved[d, i]
+                for j in range(n):
+                    near[j] = max(near[j], abs(row[j] - here))
+            target = to_target[i]
+            for j in range(n):
+                joint[j] = max(near[j], target[j])
+            radius = max(_kth_smallest(joint, smallest) - 1e-15, 1e-15)
+            nx = ny = inside = 0
+            for j in range(n):
+                nx += near[j] <= radius
+                ny += target[j] <= radius
+                inside += joint[j] <= radius
+            # Ties at distance zero count as one neighbourhood.
+            total += table[k if radius > 1e-15 else inside] - table[nx] - table[ny]
+        out[o] = total / n + np.log(n)
+    return out
 
 
-def information_flow(source, target) -> float:
-    """Liang (2014) information flow from source to target, in nats per time step."""
-    change = np.diff(target)
-    y, x = target[:-1], source[:-1]
-    c = np.cov(np.vstack([y, x, change]))
-    (yy, yx, yd), (_, xx, xd) = c[0], c[1]
-    return (yy * yx * xd - yx**2 * yd) / (yy**2 * xx - yy * yx**2)
+@njit(cache=True)
+def _kth_smallest(values, smallest):
+    """The largest of the len(smallest) smallest values. `smallest` is working space."""
+    last = len(smallest) - 1
+    smallest[:] = np.inf
+    for value in values:
+        if value < smallest[last]:
+            place = last
+            while place > 0 and smallest[place - 1] > value:
+                smallest[place] = smallest[place - 1]
+                place -= 1
+            smallest[place] = value
+    return smallest[last]
 
 
-@njit
-def cross_map_skill(source, effect, dimension: int = 4) -> float:
-    """Convergent cross mapping: correlation of source with its estimate from effect's history.
+def cross_mapping(source, history, surrogates=None) -> tuple:
+    """Convergent cross mapping: correlation of source with its estimate from target's history.
 
-    High skill suggests that source influences effect, because effect then carries a trace of it.
+    history: (n, embedding dimension). High skill suggests that source influences target,
+    because the target then carries a trace of it. The p-value compares the skill with that of
+    `surrogates` (count, n) of the source.
     """
-    n = len(effect) - dimension + 1
-    estimate = np.zeros(n)
+    near, weights = _neighbours(np.asarray(history, float))
+    copies = source[None] if surrogates is None else np.vstack([source, surrogates])
+    estimate = (copies[:, near] * weights).sum(-1)
+    a, b = (v - v.mean(1, keepdims=True) for v in (estimate, copies))
+    skill = (a * b).sum(1) / np.sqrt((a**2).sum(1) * (b**2).sum(1))
+    return skill[0], _share_above(skill)
+
+
+@njit(cache=True)
+def _neighbours(points):
+    """The (dimension + 1) nearest other rows of each row, and their weights."""
+    n, count = len(points), points.shape[1] + 1
+    near, weights = np.zeros((n, count), np.int64), np.zeros((n, count))
     for i in range(n):
-        gap = np.zeros(n)
-        for lag in range(dimension):
-            gap += (effect[i + lag] - effect[lag : n + lag]) ** 2
-        gap = np.sqrt(gap)
+        gap = np.sqrt(((points - points[i]) ** 2).sum(1))
         gap[i] = np.inf
-        near = np.argsort(gap)[: dimension + 1]
-        weight = np.exp(-gap[near] / max(gap[near[0]], 1e-12))
-        estimate[i] = (weight * source[near + dimension - 1]).sum() / weight.sum()
-    return np.corrcoef(estimate, source[dimension - 1 :])[0, 1]
+        near[i] = np.argsort(gap)[:count]
+        weight = np.exp(-gap[near[i]] / max(gap[near[i, 0]], 1e-12))
+        weights[i] = weight / weight.sum()
+    return near, weights
+
+
+def _share_above(values) -> float:
+    """p-value of the first value against the others; NaN if there are none."""
+    return np.nan if len(values) == 1 else ((values[1:] >= values[0]).sum() + 1) / len(values)
 
 
 def phase_surrogates(series, count: int, rng: np.random.Generator) -> np.ndarray:
@@ -100,3 +161,32 @@ def phase_surrogates(series, count: int, rng: np.random.Generator) -> np.ndarray
     if n % 2 == 0:  # The highest frequency must stay real.
         turn[:, -1] = rng.choice([-1.0, 1.0], count)
     return np.fft.irfft(spectrum * turn, n, axis=1)
+
+
+def causal_network(seasons, threshold: float = 0.05) -> tuple[np.ndarray, np.ndarray]:
+    """PCMCI+ on (winter, season, variable), seasons being summer, autumn and winter.
+
+    Returns strength and p-value (from, to) of the arrows that end in winter and start in
+    autumn or in the same winter. p is 1 where there is no arrow in that direction.
+    """
+    with contextlib.redirect_stdout(io.StringIO()):  # The import prints advice.
+        from tigramite import data_processing
+        from tigramite.independence_tests.parcorr import ParCorr
+        from tigramite.pcmciplus import PCMCIplus
+
+    winters, steps, variables = seasons.shape
+    # Only winters are used as targets. Lags reach back to summer at most, so nothing is
+    # compared across years or simulations.
+    mask = np.ones(seasons.shape, bool)
+    mask[:, -1] = False
+    frame = data_processing.DataFrame(
+        seasons.reshape(-1, variables), mask=mask.reshape(-1, variables)
+    )
+    network = PCMCIplus(frame, ParCorr(mask_type="y"), verbosity=0)
+    with warnings.catch_warnings():  # It suggests longer lags; ours are fixed in the plan.
+        warnings.filterwarnings("ignore", message=".*TG201")
+        found = network.run_pcmciplus(tau_min=0, tau_max=1, pc_alpha=threshold)
+    p = np.where(found["graph"] == "-->", found["p_matrix"], 1.0)
+    best = p.argmin(-1)[..., None]
+    strength = np.take_along_axis(found["val_matrix"], best, -1)[..., 0]
+    return strength, np.take_along_axis(p, best, -1)[..., 0]

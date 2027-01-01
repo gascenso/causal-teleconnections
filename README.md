@@ -32,7 +32,7 @@ Run from the repository root. Nothing under `data/` is tracked except the file l
 
 ```powershell
 teleconn download                      # intervention experiments, 10.6 GB
-teleconn ensemble CESM2 IPSL-CM6A-LR   # free-running simulations, about 0.8 GB
+teleconn ensemble                      # free-running simulations, about 2 GB
 teleconn status
 ```
 
@@ -40,12 +40,12 @@ The download and ensemble commands can be stopped and run again: they continue w
 
 | Folder | Content | Source |
 |---|---|---|
-| `raw/cesm2_pacemaker` | 10 CESM2 runs with observed tropical Pacific temperatures, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) |
+| `raw/cesm2_pacemaker` | 10 CESM2 runs with imposed (observed) tropical Pacific temperatures, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) |
 | `raw/ipsl_pacemaker` | 10 IPSL runs of the same kind, 1920–2014 | CMIP6 DCPP (ESGF) |
 | `raw/ipsl_atlantic` | 50 warm and 50 cold North Atlantic runs, 10 years each | CMIP6 DCPP (ESGF) |
 | `raw/ecearth_atlantic` | 32 warm and 32 cold runs of the same kind, EC-Earth3 | CMIP6 DCPP (ESGF) |
 | `ensembles/CESM2` | 50 free-running simulations, 1920–2014 | [CESM2 Large Ensemble](https://registry.opendata.aws/ncar-cesm2-lens/) |
-| `ensembles/IPSL-CM6A-LR` | 32 free-running simulations, 1920–2014 | CMIP6 (Google Cloud) |
+| `ensembles/...` | The same from IPSL-CM6A-LR (32), EC-Earth3 (22), CanESM5 (40), MIROC6 (50) and CNRM-CM6-1 (21) | CMIP6 (Google Cloud) |
 
 Ensemble files hold monthly Arctic sea ice, cell areas and climate indices. ESGF downloads are
 checked against published checksums. NCAR publishes none, so those are checked by size.
@@ -57,6 +57,7 @@ checked against published checksums. NCAR publishes none, so those are checked b
 ```powershell
 teleconn series   # reduce all simulations to regional series in data/series/
 teleconn truth    # Experiment 2: table, figure and go/no-go decision in outputs/
+teleconn trials CESM2   # Experiments 1 and 3: every method on many records, in outputs/trials/
 ```
 
 ## Develop

@@ -5,8 +5,10 @@ from pathlib import Path
 
 from teleconn.download import download, is_complete, read_manifest
 from teleconn.ensembles import MODELS, save_ensemble
+from teleconn.records import RECORDS
 from teleconn.report import truth_report
 from teleconn.series import EXPERIMENTS, save_series
+from teleconn.trials import run_trials
 
 
 def status(data: Path) -> None:
@@ -25,21 +27,28 @@ def main() -> None:
     get = commands.add_parser("download", help="download the intervention experiments")
     get.add_argument("groups", nargs="*", help="groups in data/manifest.csv (default: all)")
     ensemble = commands.add_parser("ensemble", help="stream a free-running ensemble")
-    ensemble.add_argument("models", nargs="+", choices=("CESM2", *MODELS))
+    ensemble.add_argument("models", nargs="*", help=f"any of CESM2, {', '.join(MODELS)}")
     commands.add_parser("status", help="show which data are present")
     reduce = commands.add_parser("series", help="reduce simulations to monthly regional series")
     reduce.add_argument("experiments", nargs="*", help=f"any of {', '.join(EXPERIMENTS)}")
     commands.add_parser("truth", help="Experiment 2: effects in the intervention experiments")
+    trials = commands.add_parser("trials", help="Experiments 1 and 3: run every method on records")
+    trials.add_argument("models", nargs="+", choices=("CESM2", *MODELS))
+    trials.add_argument("--records", nargs="+", default=list(RECORDS), choices=RECORDS)
+    trials.add_argument("--workers", type=int, default=12, help="parallel processes")
     args = parser.parse_args()
     if args.command == "download":
         download(args.data, args.groups)
     elif args.command == "ensemble":
-        for model in args.models:
+        for model in args.models or ("CESM2", *MODELS):
             save_ensemble(args.data, model)
     elif args.command == "series":
         for experiment in args.experiments or EXPERIMENTS:
             save_series(args.data, experiment)
     elif args.command == "truth":
         truth_report(args.data, Path("outputs"))
+    elif args.command == "trials":
+        for model in args.models:
+            run_trials(args.data, Path("outputs"), model, args.records, args.workers)
     else:
         status(args.data)

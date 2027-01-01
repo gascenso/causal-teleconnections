@@ -136,9 +136,9 @@ Each 45-year stretch of each run plays the role of "the observations", except th
 
 | Experiment | What was changed | Question answered |
 |---|---|---|
-| Pacific pacemaker | Tropical Pacific temperatures follow observations; everything else evolves freely | What does ENSO do to the ice? |
-| Atlantic experiments (DCPP) | North Atlantic held in a warm or a cold state for ten years | What does Atlantic variability do to the ice? |
-| Ice-removal experiments (PAMIP) | The same year repeated many times with present-day or reduced Arctic ice | What does the ice do to the atmosphere? |
+| Imposed Pacific (known as "pacemaker" runs) | Tropical Pacific temperatures follow observations; everything else evolves freely | What does ENSO do to the ice? |
+| Imposed Atlantic (DCPP) | North Atlantic held in a warm or a cold state for ten years | What does Atlantic variability do to the ice? |
+| Ice removal (PAMIP) | The same year repeated many times with present-day or reduced Arctic ice | What does the ice do to the atmosphere? |
 
 **C. Observations: the real patient.** Used only in the last experiment.
 
@@ -148,16 +148,16 @@ An experiment must be compared with free-running simulations **of the same model
 |---|---|---|---|---|
 | CESM2 | 50 | yes (10 runs) | – | yes (200) |
 | IPSL-CM6A-LR | 32 | yes (10 runs) | yes (50 warm, 50 cold) | yes (200) |
-| EC-Earth3 | 72 | – | yes (32, 32) | yes (74) |
-| CanESM5 | 65 | – | – | yes (300) |
+| EC-Earth3 | 22 | – | yes (32, 32) | yes (74) |
+| CanESM5 | 40 | – | – | yes (300) |
 | MIROC6 | 50 | – | – | yes (100) |
 | CNRM-CM6-1 | 21 | – | – | yes (449) |
 
-The warming signal in the pacemaker runs is removed with the average of the free-running members.
+The warming signal in the imposed-Pacific runs is removed with the average of the free-running members.
 
 The last column gives the smaller of the reduced-ice and present-day run counts in the ESGF catalogue.
 
-HadGEM3-GC31-MM is an optional third model for the Atlantic question. It has 25 warm and 25 cold runs, but few free-running members, so we would use its long control run. Its files are also large (about 23 GB), so we download them only if one of the other two models gives an unclear answer.
+EC-Earth3 has 50 more members, but they start in 1970 and are too short for our records. CanESM5 has 25 more in a second variant with a slightly different climate; we use the variant of its ice-removal runs.
 
 ### 3.3 What we download, and from where
 
@@ -165,11 +165,10 @@ All of it is public. Large ensembles are streamed and reduced on the fly, so lit
 
 | Data | Source | Size | Status |
 |---|---|---|---|
-| CESM2 Pacific pacemaker, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) | 2.8 GB | In this repository |
-| IPSL Pacific pacemaker, 1920–2014 | ESGF (the CMIP6 archive) | 1.8 GB | In this repository |
-| Atlantic experiments, IPSL and EC-Earth3 | ESGF | 6.0 GB | In this repository |
-| Free-running CESM2 and IPSL | Amazon and Google clouds | 0.8 GB kept | In this repository |
-| Four other ensembles | Google cloud | Similar per model | Needed for Experiments 1 and 3 |
+| Imposed Pacific, CESM2, 1930–2014 | [NCAR GDEX d651068](https://gdex.ucar.edu/datasets/d651068/) | 2.8 GB | In this repository |
+| Imposed Pacific, IPSL, 1920–2014 | ESGF (the CMIP6 archive) | 1.8 GB | In this repository |
+| Imposed Atlantic, IPSL and EC-Earth3 | ESGF | 6.0 GB | In this repository |
+| Six free-running ensembles | Amazon and Google clouds | About 2 GB kept | In this repository |
 | Ice-removal experiments | Google cloud and ESGF | Small | Needed after the go/no-go |
 | Satellite sea ice, 1978–2026 | [NOAA/NSIDC Climate Data Record V6](https://noaadata.apps.nsidc.org/NOAA/G02202_V6/) | Small | Needed for Experiment 5 |
 | Sea ice before 1979 | HadISST or NSIDC SIBT1850 | Small | Needed for Experiment 5 |
@@ -185,9 +184,9 @@ A short list, fixed in advance, so that we are not fishing:
 
 | | Link | Source of truth |
 |---|---|---|
-| L0 | **Positive control:** ENSO → winter pressure over the North Pacific | Pacific pacemaker, 2 models |
-| L1 | ENSO (Niño3.4) → regional ice | Pacific pacemaker, 2 models |
-| L2 | Atlantic variability (AMV) → regional ice | Atlantic experiments, 2–3 models |
+| L0 | **Positive control:** ENSO → winter pressure over the North Pacific | Imposed Pacific, 2 models |
+| L1 | ENSO (Niño3.4) → regional ice | Imposed Pacific, 2 models |
+| L2 | Atlantic variability (AMV) → regional ice | Imposed Atlantic, 2 models |
 | L3 | Pan-Arctic ice → NAO | Ice removal, 6 models |
 | L4 | Barents–Kara ice → NAO | Regional ice removal: IPSL, CanESM5, MIROC6, CNRM |
 | L5 | NAO → regional ice | No experiment exists. Large-sample estimate only, labelled as such |
@@ -210,9 +209,9 @@ A short list, fixed in advance, so that we are not fishing:
 | Convergent cross mapping | Can X be reconstructed from Y's history? | Used by Vaideanu |
 | PCMCI+ | Which links remain after controlling for the other variables? | Standard causal-network method, from the same family as Kretschmer, Siew and Galytska |
 
-This covers what the Arctic literature actually uses. Adding newer algorithms would test methods on which no Arctic claim depends. All methods get the same seasonal setup. Cross mapping and information flow are also run as published, on yearly winter means.
+This covers what the Arctic literature actually uses. Adding newer algorithms would test methods on which no Arctic claim depends. The exact setup of each method is fixed in section 3.9.
 
-**Only some methods give a sign.** Transfer entropy and cross mapping return a strength, not "more" or "less" ice. They are scored on presence and direction only.
+**Only some methods give a sign.** Transfer entropy and cross mapping return a strength, not "more" or "less" ice. They are scored on presence and direction only. The sign of an information flow means "more or less predictable", not "more or less ice", so it is not scored either.
 
 **Handling warming.** Each method is run with four treatments: nothing, linear trend removed, global temperature controlled for, and the ensemble average removed. The last is the ideal case, because averaging all members isolates the warming signal. It is impossible in the real world, so it shows the best any method could do. A fifth option, one of the better single-record methods from ForceSMIP, can be added if the simple ones perform badly.
 
@@ -232,20 +231,21 @@ A trustworthy combination of method and warming treatment should report about 5%
 
 Why not just shuffle the years? That would destroy the warming and the persistence, which are what cause false alarms. Swapping between replicates is an established statistical idea ([Yuan and Shou, 2023](https://doi.org/10.1101/2023.03.13.531689)). Large ensembles provide the replicates.
 
-- *Configuration:* 6 models × 2 record lengths (45 and 75 years) × 4 warming treatments × 7 methods × about 40 index–target–direction combinations × 500 random pairs. About 7 million tests.
+- *Configuration:* 6 models × 2 record lengths (45 and 75 years) × 4 warming treatments × 8 method setups × about 44 index–target–direction combinations × 500 random pairs. About 8 million tests. Longer records are added with fewer pairs.
 - *Output:* false-alarm rate for each method and treatment.
 
 **Experiment 2: establish the truth (Q2).** For each link and model, compute the effect from the intervention runs with a 95% interval:
 
-- *ENSO→ice:* average the pacemaker runs, subtract the warming signal, and regress ice on the imposed Pacific temperature.
+- *ENSO→ice:* average the imposed-Pacific runs, subtract the warming signal, and regress ice on the imposed Pacific temperature.
 - *Atlantic→ice:* warm minus cold runs, per degree of Atlantic change.
 - *Ice→NAO:* reduced-ice minus present-day runs, per million km² of ice removed.
 
 Each link is then labelled **present** (interval excludes zero), **negligible** (interval lies within a small band fixed in advance) or **undetermined**. Undetermined links are not used for scoring, so a noisy experiment cannot count for or against a method.
 
-**Experiment 3: recovery (Q2 and Q3).** Draw 500 records of each length from the free-running simulations and apply every method.
+**Experiment 3: recovery (Q2 and Q3).** Draw records of each length from the free-running simulations and apply every method.
 
-- *Record lengths:* 45, 75, 150, 300, 600 and 1,500 years, then everything available.
+- *Record lengths:* 45, 75, 150, 300, 600 and 1,500 years.
+- *Direction test:* in the imposed-Pacific runs nothing can drive the Pacific, so any "ice → El Niño" or "pressure → El Niño" link is wrong by construction.
 - *Output:* how often the link is found, how often direction and sign are right, and the years needed to find it 80% of the time.
 - *Key distinction:* if a method is right with thousands of years but fails with 45, the data are the problem. If it is wrong even with thousands, the method is.
 
@@ -279,6 +279,60 @@ Each gets a detection result and a measure of **how much that result should chan
 
 It should run on your laptop. At pilot speeds, Experiment 1 takes minutes for most methods and several hours for transfer entropy, whose significance tests need 200 repeats each. The other experiments are smaller, apart from downloads.
 
+### 3.9 Choices fixed before Experiments 1 and 3
+
+Written before any of these tests was run. The commit history shows the order.
+
+**Records.** A record holds *n* winters, named after their January. Each has an autumn (October–December) and a winter (January–March).
+
+| Record | Winters | Built from |
+|---|---|---|
+| 45 | 1970–2014 | One simulation. The warming of the satellite era |
+| 45 early | 1925–1969 | One simulation. Little warming, for contrast |
+| 75 | 1940–2014 | One simulation |
+| 150, 300, 600, 1,500 | 1940–2014 | 2, 4, 8 or 20 different simulations joined. No test uses pairs of years across a join |
+
+**Pairings.** *Cross* (Experiment 1): indices from one simulation, ice and North Pacific pressure from another. *Same* (Experiment 3): all from one simulation. *Imposed* (direction test): the imposed-Pacific runs.
+
+**Number of draws.** Cross: 500 random pairs for 45, 45 early and 75. Same: every simulation once for those three. Longer records: 100 draws each, and 40 for 1,500 years, where even the largest ensemble holds fewer than three separate records. Imposed: all 10 runs.
+
+**Warming treatments**, applied to each series and season separately:
+
+1. *None.*
+2. *Trend:* linear trend removed, for each simulation in the record.
+3. *Global temperature:* regression on the same season's global temperature removed. In cross pairs it comes from the simulation that supplies the indices.
+4. *Ideal:* average of all free-running simulations removed.
+
+**Methods.** X is the supposed driver, Y the supposed target.
+
+| Name | Setup | A link is reported when |
+|---|---|---|
+| Same-season correlation | Winter X with winter Y | t-test, p < 0.05 |
+| Lagged regression | Autumn X with winter Y | t-test, p < 0.05 |
+| Granger | Autumn X with winter Y, given autumn Y | t-test, p < 0.05 |
+| Transfer entropy, compact | As Granger, allowing nonlinear links | Above 95% of records with shuffled X years |
+| Transfer entropy, manuscript | X in each of the five months August–December; Y in December as its past. Global temperature, when used, enters as five more monthly variables | Same |
+| Information flow | Yearly October–March means, as in Vaideanu et al. | Liang's (2014) error formula, p < 0.05 |
+| Cross mapping | Yearly October–March means, five-year history of Y, as in Vaideanu et al. | Above 95% of records with phase-randomised X |
+| PCMCI+ | Summer, autumn and winter values of El Niño, the Atlantic index, the NAO and Y together (no NAO when Y is North Pacific pressure); linear test, threshold 0.05 | An arrow X → Y, from autumn or within winter |
+
+- Transfer entropy uses 8 neighbours, as in the manuscript, and 200 shuffles (100 for records of 300 years or more). Each variable is standardised.
+- The manuscript's own lead time, one year later, is not used: the experiments tell us the effect on the next winter.
+- **With our seasonal setup, information flow gives the same test as Granger.** Liang's measure is the Granger coefficient times a factor, and its error is that coefficient's error times the same factor, which cancels in the test. So only the yearly setup adds anything.
+
+**Scoring.**
+
+- *False-alarm rate:* share of cross records with a reported link. Acceptable if at most 7.5%, the usual liberal criterion ([Bradley, 1978](https://doi.org/10.1111/j.2044-8317.1978.tb00581.x)).
+- *Hit rate:* share of same-simulation records where a link labelled *present* in Experiment 2 is reported, with the right sign if the method gives one. The wrong-sign rate is given separately.
+- *Links labelled negligible* are reported separately. *Undetermined* links are not scored.
+- *Informativeness:* hit rate divided by the false-alarm rate of the same link, record and treatment.
+- *Years needed:* record length at which the hit rate reaches 80%, interpolated on a logarithmic axis.
+- *Intervals:* simulations are resampled, not draws, because draws share simulations. For joined records, which overlap heavily, the interval assumes only as many independent records as there are disjoint ones.
+
+**Order.** Run on CESM2, fix any errors, and commit. After that commit nothing in this section changes, and the other five models are analysed.
+
+**Not covered yet.** September ice is left for a later sensitivity check.
+
 ---
 
 ## Part 4. What could happen
@@ -308,12 +362,12 @@ The positive control (L0) must also come out clearly. If it does not, the pipeli
 
 - **Seasons.** The driver is the October–December mean. The decision uses ice in the following January–March. Ice in the following September is reported but does not count.
 - **Regions.** The eight regions of section 3.4 and the whole Arctic, as latitude–longitude boxes in `regions.py`. A region is skipped if its year-to-year standard deviation is below 1% of its ocean area. The whole Arctic is always kept. (Added after seeing the ice areas but before computing any effect: its box includes much ice-free ocean, so the 1% rule would have dropped it by mistake.)
-- **ENSO effect.** For each pacemaker run, subtract the free-running average from the ice and regress the rest on the imposed Niño3.4. The effect is the mean slope over the runs. Its interval uses the spread between runs, widened for the error in the free-running average.
+- **ENSO effect.** For each imposed-Pacific run, subtract the free-running average from the ice and regress the rest on the imposed Niño3.4. The effect is the mean slope over the runs. Its interval uses the spread between runs, widened for the error in the free-running average.
 - **Atlantic effect.** Each warm run has a cold twin that starts from the same state, and every pair starts from a different one. The effect is the mean warm-minus-cold difference over the pairs, leaving out the first year. The imposed states are one standard deviation above and below normal, so half the difference is the effect of one standard deviation.
 - **Labels.** *Present*: p < 0.05 after false-discovery correction over the regions of one model and season. *Negligible*: the 95% interval lies within ±0.1 standard deviations of ice per standard deviation of the driver, which is 1% of the variance. *Undetermined*: anything else.
-- **Placebo.** The same calculation is repeated on runs where the effect is zero by construction: free-running simulations treated as pacemaker runs, and cold Atlantic runs paired with each other. A link should be reported in about 5% of these repeats.
+- **Placebo.** The same calculation is repeated on runs where the effect is zero by construction: free-running simulations treated as imposed-Pacific runs, and cold Atlantic runs paired with each other. A link should be reported in about 5% of these repeats.
 
-The ENSO part looks promising. Ten pacemaker runs should resolve every grid cell where the true correlation exceeds 0.1, judging from CESM2's own variability **(pilot)**. Ice→NAO is the weak point: the interval includes zero in all four models checked so far, with 100 runs each **(pilot)**. [Peings et al. (2021)](https://doi.org/10.1175/JCLI-D-20-0613.1) also found 100 runs too few. Four of our six models have at least 200, which helps. It is therefore not part of the go/no-go rule.
+The ENSO part looks promising. Ten imposed-Pacific runs should resolve every grid cell where the true correlation exceeds 0.1, judging from CESM2's own variability **(pilot)**. Ice→NAO is the weak point: the interval includes zero in all four models checked so far, with 100 runs each **(pilot)**. [Peings et al. (2021)](https://doi.org/10.1175/JCLI-D-20-0613.1) also found 100 runs too few. Four of our six models have at least 200, which helps. It is therefore not part of the go/no-go rule.
 
 ### Known weaknesses
 
