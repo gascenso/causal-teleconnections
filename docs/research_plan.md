@@ -252,14 +252,15 @@ Each link is then labelled **present** (interval excludes zero), **negligible** 
 
 Results are also plotted against link strength. If real links are stronger than modelled ones, as some argue, readers can read off the matching curve.
 
-**Experiment 4: why methods fail (Q4).** Four controlled tests, three already piloted:
+**Experiment 4: why methods fail (Q4).** Five controlled tests, three already piloted. The exact setup is in section 3.11:
 
 | Test | Setup | Pilot result |
 |---|---|---|
 | Persistence | Two unrelated series, one slow and one fast | False slow→fast signal one month ahead, none at 12 months |
 | Too many variables | Replace GISTEMP with random noise | Noise alone reproduces 72% of the drop our manuscript credits to climate change |
 | Controlling for global temperature | With and without it, against the known answer | Distorts the ENSO–ice link, as described in Part 1 |
-| Time averaging | Monthly against seasonal data | Not yet run |
+| Time averaging | Monthly against seasonal data | Not piloted |
+| Missing common causes | Regression with unlimited data against the experiments, adding causes one at a time | Suggested by the ice → NAO result |
 
 **Experiment 5: back to the real world (Q5).** Re-test published claims on observed data, using thresholds from Experiment 1 that give a true 5% false-alarm rate. Candidates:
 
@@ -385,6 +386,46 @@ Written before any effect was computed from the full set of runs. Two things wer
 - For each method: how often the link is reported in records from one simulation, next to the same share for unrelated pairs.
 - A small effect can be detected honestly in a long record. The **justified rate** is the power of a t-test for the end of the interval furthest from zero, on either scale. A method *over-reports* if its rate, with its whole 95% interval, lies above both 7.5% and the justified rate.
 - The regression of winter NAO on autumn ice over all free-running winters, with and without the autumn NAO as a control, is compared with the experiment. If they disagree, more data will not fix the method. The same-season regression is shown beside them.
+
+### 3.11 Choices fixed before Experiment 4
+
+Written before any of these tests was run. The problems themselves were already visible in Experiments 1 to 3; these tests ask what causes them. Each takes the earlier records and **changes one thing only**. If that thing is the cause, the error rate should return to normal, meaning at most 7.5% false alarms. All methods, thresholds and random pairs are those of section 3.9 unless stated.
+
+**Test 1. Slow variability.**
+
+- *Change:* the winters of the indices are put in random order, with all months of a winter kept together. Every value stays the same. Only the slow rise and fall is lost.
+- *Records:* unrelated pairs, 45 and 75 winters, with the trend removed and with warming removed perfectly.
+- *Reading:* with perfect removal, a fall to normal blames slow natural variability. With the trend removed, it blames that or warming that is not a straight line.
+- *Prediction from theory:* if both series carry over from one year to the next with correlations a and b, chance correlations have (1 + ab) / (1 − ab) times the usual variance. The false-alarm rate this implies for lagged regression is compared with the observed one, link by link.
+
+**Test 2. Too many variables.**
+
+- *Manuscript setup:* transfer entropy on untreated data with no control, with global temperature, and with global temperature whose years are in random order, so that it contains no information. Same-simulation records of 45 winters. *Result:* the share of the drop in transfer entropy that the scrambled control reproduces.
+- *Real link:* El Niño → North Pacific pressure in CESM2 and IPSL, trend removed, with 0, 1, 2, 5 or 10 columns of random noise as extra controls, five times each. Compact transfer entropy and Granger, 45 to 300 years. *Result:* the share of records in which the link is still found.
+
+**Test 3. Global temperature.** The warming control is replaced, in records of 45 and 75 winters, unrelated and same-simulation:
+
+| Control | Contains the warming | Contains this simulation's El Niño |
+|---|---|---|
+| Its own global temperature (as in treatment 3) | Yes | Yes |
+| Global temperature of a third simulation | Yes | No |
+| Average of the model's simulations | Yes, exactly | No |
+| Average of the **other five models** | Yes, roughly | No |
+
+*Reading:* if false El Niño → ice links disappear with the last three, El Niño's share of global temperature is the cause. The last one could be used with real data, so it is also a candidate remedy. It is judged on false alarms and on hits.
+
+**Test 4. Time averaging.** Monthly instead of seasonal data, for 45 winters, with the trend removed and with perfect removal. Each calendar month is treated separately. The driver is taken one month before the target and the target's own previous month is the control.
+
+- *Winter months:* targets January to March, three rows per winter.
+- *All months:* twelve rows per year.
+- Lagged regression and Granger for both. Compact transfer entropy for the winter months only, because of its cost.
+- *Result:* false alarms (unrelated pairs), known links found (same simulation) and wrong directions (pressure → El Niño in the imposed-Pacific runs), next to the seasonal results. PCMCI+ on monthly data is not tested.
+
+**Test 5. Missing common causes.**
+
+- *Is regression right with unlimited data?* For every link with an experiment, the regression over all free-running winters (1940–2014, average of the simulations removed) is compared with the experiment: lagged regression, Granger, and Granger with the other two of El Niño, the Atlantic and the NAO added. Both are expressed per degree of the driver, or per area of ice, and then scaled by the yearly variation of the free-running simulations.
+- *What explains the excess for ice → NAO?* Autumn candidates are added to Granger one at a time and then all together: El Niño, the Atlantic, North Pacific pressure, pressure over the Urals (45–70°N, 40–85°E, as in Siew et al., 2021), ice of the same region in the previous summer and, for Barents–Kara, ice in the rest of the Arctic. The list is fixed here. Urals pressure is the one new series and is streamed from the same archives.
+- *Caution:* a candidate could also be a step between ice and NAO, and controlling for a step hides a real effect. The experiments already include every step, so they remain the reference.
 
 ---
 

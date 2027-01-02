@@ -5,6 +5,7 @@ from pathlib import Path
 
 from teleconn.download import download, is_complete, read_manifest
 from teleconn.ensembles import MODELS, save_ensemble
+from teleconn.failures import failures_report
 from teleconn.ice_removal import ice_report
 from teleconn.persistence import persistence_report
 from teleconn.records import RECORDS
@@ -41,6 +42,8 @@ def main() -> None:
     commands.add_parser("scores", help="Experiments 1 and 3: error rates and figures")
     commands.add_parser("persistence", help="check of the false alarms caused by slow variability")
     commands.add_parser("ice", help="effect of the ice on the NAO, and who reports it")
+    why = commands.add_parser("why", help="Experiment 4: what causes the errors")
+    why.add_argument("tests", nargs="*", help="any of slow, many, warming, monthly, causes")
     args = parser.parse_args()
     if args.command == "download":
         download(args.data, args.groups)
@@ -61,5 +64,7 @@ def main() -> None:
         persistence_report(args.data, Path("outputs"))
     elif args.command == "ice":
         ice_report(args.data, Path("outputs"))
+    elif args.command == "why":
+        failures_report(args.data, Path("outputs"), args.tests)
     else:
         status(args.data)

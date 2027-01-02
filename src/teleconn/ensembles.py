@@ -16,7 +16,7 @@ import xarray as xr
 from obstore.store import HTTPStore
 from zarr.storage import ObjectStore
 
-from teleconn.indices import climate_indices
+from teleconn.indices import box_mean, climate_indices
 
 CESM2 = "https://ncar-cesm2-lens.s3.amazonaws.com/atm/monthly/cesm2LE-historical-cmip6-{}.zarr"
 CMIP6 = "https://storage.googleapis.com/cmip6/"
@@ -187,6 +187,25 @@ def save_member(data: Path, model: str, member: str) -> None:
     packed = {"dtype": "int16", "scale_factor": 1e-4, "_FillValue": -32768}
     run.to_netcdf(part, encoding={"ice": packed | {"zlib": True, "complevel": 4}})
     part.replace(target)
+
+
+def load_pressure(model: str, member: str) -> xr.DataArray:
+    if model == "CESM2":
+        return study_period(open_zarr(CESM2.format("PSL")).PSL.sel(member_id=member))
+    run = f"CMIP6/CMIP/{MODELS[model][0]}/{model}/historical/{member}"
+    return study_period(open_latest(list_folders(f"{run}/Amon/psl")[0]).psl)
+
+
+def urals_pressure(data: Path, model: str, runs: list[str], workers: int = 6) -> np.ndarray:
+    """Monthly pressure over the Urals (run, time) in hPa, streamed once and then kept."""
+    path = data / "series" / f"{model}_urals.nc"
+    if not path.exists():
+        with ThreadPoolExecutor(workers) as pool:
+            means = pool.map(lambda r: box_mean(load_pressure(model, r), "urals").values, runs)
+            values = np.stack(list(means)) / 100
+        xr.Dataset({"urals": (("run", "time"), values)}, {"run": runs}).to_netcdf(path)
+        print(f"{model}: Urals pressure of {len(runs)} simulations", flush=True)
+    return xr.load_dataset(path).urals.sel(run=runs).values
 
 
 def save_ensemble(data: Path, model: str, workers: int = 4) -> None:
