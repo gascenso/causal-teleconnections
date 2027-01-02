@@ -42,6 +42,7 @@ The field has responded by adopting methods designed to go beyond correlation:
 |---|---|---|
 | [Kretschmer et al. (2016)](https://doi.org/10.1175/JCLI-D-15-0654.1) | Causal networks | Barents–Kara ice drives the winter circulation |
 | [Siew et al. (2020)](https://doi.org/10.5194/wcd-1-261-2020) | Causal networks | The ice–NAO pathway is detectable, but appears in only 16% of resampled records |
+| [Siew et al. (2021)](https://doi.org/10.1126/sciadv.abg4893) | Regression, resampled model runs | Winters that look like an ice–NAO link are not driven by the ice |
 | [Docquier et al. (2022)](https://doi.org/10.1029/2021GL095892), [Dörr et al. (2024)](https://doi.org/10.1029/2024GL108195) | Information flow | Ranking of the drivers of Arctic and Barents–Kara ice |
 | [Galytska et al. (2023)](https://doi.org/10.1029/2022JD037978) | Causal networks | Climate models do not robustly reproduce the observed networks |
 | [Vaideanu et al. (2026)](https://doi.org/10.1038/s41612-026-01438-0) | Cross mapping and information flow | Warming, Atlantic variability and ENSO drive winter ice |
@@ -155,7 +156,7 @@ An experiment must be compared with free-running simulations **of the same model
 
 The warming signal in the imposed-Pacific runs is removed with the average of the free-running members.
 
-The last column gives the smaller of the reduced-ice and present-day run counts in the ESGF catalogue.
+The last column gives the smaller of the reduced-ice and present-day run counts in the ESGF catalogue. Section 3.10 lists all of them. MIROC6's reduced-ice runs sit on one Japanese server that was down in January 2027, so this model is missing for now.
 
 EC-Earth3 has 50 more members, but they start in 1970 and are too short for our records. CanESM5 has 25 more in a second variant with a slightly different climate; we use the variant of its ice-removal runs.
 
@@ -169,7 +170,7 @@ All of it is public. Large ensembles are streamed and reduced on the fly, so lit
 | Imposed Pacific, IPSL, 1920–2014 | ESGF (the CMIP6 archive) | 1.8 GB | In this repository |
 | Imposed Atlantic, IPSL and EC-Earth3 | ESGF | 6.0 GB | In this repository |
 | Six free-running ensembles | Amazon and Google clouds | About 2 GB kept | In this repository |
-| Ice-removal experiments | Google cloud and ESGF | Small | Needed after the go/no-go |
+| Ice-removal experiments, 5 models | ESGF | 5.1 GB | In this repository |
 | Satellite sea ice, 1978–2026 | [NOAA/NSIDC Climate Data Record V6](https://noaadata.apps.nsidc.org/NOAA/G02202_V6/) | Small | Needed for Experiment 5 |
 | Sea ice before 1979 | HadISST or NSIDC SIBT1850 | Small | Needed for Experiment 5 |
 | Observed climate indices and temperatures | NOAA PSL, CPC and NCEI | Small | Needed for Experiment 5 |
@@ -187,8 +188,8 @@ A short list, fixed in advance, so that we are not fishing:
 | L0 | **Positive control:** ENSO → winter pressure over the North Pacific | Imposed Pacific, 2 models |
 | L1 | ENSO (Niño3.4) → regional ice | Imposed Pacific, 2 models |
 | L2 | Atlantic variability (AMV) → regional ice | Imposed Atlantic, 2 models |
-| L3 | Pan-Arctic ice → NAO | Ice removal, 6 models |
-| L4 | Barents–Kara ice → NAO | Regional ice removal: IPSL, CanESM5, MIROC6, CNRM |
+| L3 | Pan-Arctic ice → NAO | Ice removal, 5 models (6 with MIROC6) |
+| L4 | Barents–Kara ice → NAO | Regional ice removal: IPSL, CanESM5, CNRM (and MIROC6) |
 | L5 | NAO → regional ice | No experiment exists. Large-sample estimate only, labelled as such |
 | L6 | Ice → ENSO | Exploratory: long coupled ice-removal runs, 3 of our models |
 
@@ -340,6 +341,48 @@ Written before any of these tests was run. The commit history shows the order.
 **Order.** Run on CESM2, fix any errors, and commit. After that commit nothing in this section changes, and the other five models are analysed. That commit is titled "Freeze the setup of Experiments 1 and 3".
 
 **Not covered yet.** September ice is left for a later sensitivity check.
+
+### 3.10 Choices fixed before the ice → NAO analysis
+
+Written before any effect was computed from the full set of runs. Two things were already known:
+
+- The pilot had looked at 100 reduced-ice and 100 present-day runs of CESM2 and of CanESM5. Both intervals included zero.
+- [Smith et al. (2022)](https://doi.org/10.1038/s41467-022-28283-y) analysed 16 models. With the same NAO definition they report a December–February response of −0.4 to −1.2 hPa to the reduced ice, and estimate that yearly ice changes explain less than 10% of the NAO's yearly variation. So the size of the effect is not our finding. **What is new is scoring the methods against it.**
+
+**Runs.** Each covers one year with today's ocean temperatures and an imposed ice cover.
+
+| Model | Today's ice | Less ice | More ice (pre-industrial) | Less ice, Barents–Kara only |
+|---|---|---|---|---|
+| CESM2 | 200 | 200 | 200 | – |
+| IPSL-CM6A-LR | 200 | 200 | 200 | 200 |
+| EC-Earth3 | 74 | 172 | – | – |
+| CanESM5 | 300 | 300 | 100 | 100 |
+| CNRM-CM6-1 | 500 | 449 | 100 | 100 |
+
+**Ice imposed.** From the official fields given to every model, as ice area in the regions of section 3.4:
+
+| | Autumn (October–December) | Winter (January–March) |
+|---|---|---|
+| Whole Arctic, today | 9.2 million km² | 13.0 |
+| Less ice | −3.5 | −1.6 |
+| More ice | +1.6 | +1.5 |
+| Barents–Kara, less ice | −0.6 | −0.4 |
+
+**Effect.** Regression of the January–March NAO on the imposed ice area over all runs of a model: three ice levels for the whole Arctic (two in EC-Earth3), two for Barents–Kara. CNRM has two batches with different starting years, so each batch gets its own average.
+
+**Scale.** The effect is multiplied by the yearly standard deviation of the ice and divided by that of the NAO, both from the free-running simulations, 1940–2014, with their average removed. This is done twice, with the autumn and with the winter ice, because the experiment changes both and the methods see only one. Autumn is the main result, since most methods use autumn ice.
+
+**Labels.** As in Experiment 2. *Present*: p < 0.05 after false-discovery correction over the drivers of one model. *Negligible*: the 95% interval lies within ±0.1 on **both** scales. *Undetermined*: anything else. The same rule is applied to the precision-weighted average of the models, which describes these models only.
+
+**Control.** With less ice, the Arctic must warm: land north of 60°N for the whole-Arctic runs, and the Barents–Kara box for the regional runs, in January–March, from 50 runs per experiment. If it does not in every model, the calculation is wrong.
+
+**Checks, reported whatever they show.** December–February instead of January–March, to compare with Smith et al.; less ice and more ice separately; and whether those two agree.
+
+**Scoring the methods.** No method is run again. The records of Experiments 1 and 3 already contain "whole Arctic → NAO" and "Barents–Kara → NAO".
+
+- For each method: how often the link is reported in records from one simulation, next to the same share for unrelated pairs.
+- A small effect can be detected honestly in a long record. The **justified rate** is the power of a t-test for the end of the interval furthest from zero, on either scale. A method *over-reports* if its rate, with its whole 95% interval, lies above both 7.5% and the justified rate.
+- The regression of winter NAO on autumn ice over all free-running winters, with and without the autumn NAO as a control, is compared with the experiment. If they disagree, more data will not fix the method. The same-season regression is shown beside them.
 
 ---
 

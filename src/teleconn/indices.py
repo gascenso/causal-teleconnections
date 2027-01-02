@@ -10,6 +10,8 @@ BOXES = {
     "north_pacific": (30, 65, 160, 220),
     "azores": (36, 40, 332, 340),
     "iceland": (63, 70, 335, 344),
+    "arctic": (60, 90, 0, 360),
+    "barents_kara": (66, 82, 15, 100),
 }
 
 
@@ -25,6 +27,10 @@ def box_mean(field: xr.DataArray, box: str | None = None, where=None) -> xr.Data
     if where is not None:
         weights = weights.where(where, 0)
     return field.weighted(weights).mean(("lat", "lon"))
+
+
+def nao_index(hpa: xr.DataArray) -> xr.DataArray:
+    return box_mean(hpa, "azores") - box_mean(hpa, "iceland")
 
 
 def climate_indices(ts: xr.DataArray, land: xr.DataArray, psl=None) -> xr.Dataset:
@@ -44,5 +50,5 @@ def climate_indices(ts: xr.DataArray, land: xr.DataArray, psl=None) -> xr.Datase
     if psl is not None:
         hpa = psl / 100
         index["npi"] = box_mean(hpa, "north_pacific")
-        index["nao"] = box_mean(hpa, "azores") - box_mean(hpa, "iceland")
+        index["nao"] = nao_index(hpa)
     return xr.Dataset(index)
