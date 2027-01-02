@@ -30,8 +30,8 @@ def read(paths: list[Path], name: str, start: str) -> xr.DataArray:
     return joined.assign_coords(time=months)
 
 
-def free_running(data: Path, model: str) -> Runs:
-    for path in sorted((data / "ensembles" / model).glob("*.nc")):
+def free_running(data: Path, model: str, folder: str = "ensembles") -> Runs:
+    for path in sorted((data / folder / model).glob("*.nc")):
         with xr.open_dataset(path) as run:
             yield path.stem, run.load()
 
@@ -70,6 +70,10 @@ IPSL, ECEARTH = "IPSL-CM6A-LR", "EC-Earth3"
 EXPERIMENTS = {
     **{
         f"{model}_free": (model, partial(free_running, model=model)) for model in ("CESM2", *MODELS)
+    },
+    **{
+        f"{model}_recent": (model, partial(free_running, model=model, folder="recent"))
+        for model in ("CESM2", *MODELS)
     },
     "CESM2_pacemaker": ("CESM2", cesm2_pacemaker),
     "IPSL-CM6A-LR_pacemaker": (

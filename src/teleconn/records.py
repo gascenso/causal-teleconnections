@@ -57,14 +57,14 @@ class Simulations:
     variables: list[str]
 
 
-def seasonal(series: xr.Dataset) -> tuple[np.ndarray, list[str]]:
+def seasonal(series: xr.Dataset, last: int = LAST_WINTER) -> tuple[np.ndarray, list[str]]:
     """Seasonal means (run, variable, winter, season) of the indices, pressure and ice areas."""
     names = [*INDICES, "npi"]
     monthly = np.stack([series[name].transpose("run", "time").values for name in names], axis=1)
     ice = series.ice_area.transpose("run", "region", "time").values
     monthly = np.concatenate([monthly, ice], axis=1)
-    if series.time.dt.month.values[0] != 1 or series.time.dt.year.values[-1] != LAST_WINTER:
-        raise ValueError("Series must run from a January to December 2014")
+    if series.time.dt.month.values[0] != 1 or series.time.dt.year.values[-1] != last:
+        raise ValueError(f"Series must run from a January to December {last}")
     january = np.arange(12, monthly.shape[-1], 12)
     means = [monthly[..., january[:, None] + np.array(m)].mean(-1) for m in SEASONS.values()]
     return np.stack(means, axis=-1), [*names, *series.region.values.tolist()]

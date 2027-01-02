@@ -1,6 +1,7 @@
 # Data are downloaded with `teleconn download`; only the file list is tracked.
 /data/*
 !/data/manifest.csv
+!/data/observations.csv
 /outputs/
 /build/
 /dist/

@@ -13,12 +13,14 @@ from urllib.request import urlopen
 import numpy as np
 import pandas as pd
 import xarray as xr
+from cftime import num2date
 from obstore.store import HTTPStore
 from zarr.storage import ObjectStore
 
 from teleconn.indices import box_mean, climate_indices
 
 CESM2 = "https://ncar-cesm2-lens.s3.amazonaws.com/atm/monthly/cesm2LE-historical-cmip6-{}.zarr"
+CESM2_RECENT = CESM2.replace("historical", "ssp370")
 CMIP6 = "https://storage.googleapis.com/cmip6/"
 # CMIP6 models with a free-running ensemble: institution, and the model variant to use.
 # CanESM5 has two variants with slightly different climates. Its ice-removal runs use p2.
@@ -55,6 +57,7 @@ FIXED = {
 }
 VARIABLES = ("SImon/siconc", "Amon/ts", "Amon/psl")
 MONTHS = pd.date_range("1920-01", "2014-12", freq="MS")
+RECENT = pd.date_range("2015-01", "2026-12", freq="MS")  # From the scenario runs.
 SOUTHERN_LIMIT = 45
 EARTH_RADIUS = 6.371e6
 
@@ -103,6 +106,15 @@ def study_period(field: xr.DataArray) -> xr.DataArray:
     return field.isel(time=slice(-len(MONTHS), None)).load().assign_coords(time=MONTHS)
 
 
+def recent_period(field: xr.DataArray) -> xr.DataArray:
+    """Select 2015-2026 from a scenario run, which starts in January 2015."""
+    clock = field.time.attrs
+    first = num2date(field.time.values[0], clock["units"], clock.get("calendar", "standard"))
+    if (first.year, first.month) != (2015, 1):
+        raise ValueError(f"Expected a run from January 2015, found {first}")
+    return field.isel(time=slice(0, len(RECENT))).load().assign_coords(time=RECENT)
+
+
 def regular_cell_area(lat: xr.DataArray, lon: xr.DataArray) -> xr.DataArray:
     """Cell areas (m2) of a regular grid whose first and last rows are centred on the poles."""
     middle = (lat.values[1:] + lat.values[:-1]) / 2
@@ -133,10 +145,10 @@ def cesm2_members() -> list[str]:
     return [str(name) for name in open_zarr(CESM2.format("PSL")).member_id.values]
 
 
-def load_cesm2(member: str) -> xr.Dataset:
-    index = cesm2_members().index(member)
+def load_cesm2(member: str, recent: bool = False) -> xr.Dataset:
+    archive, period = (CESM2_RECENT, recent_period) if recent else (CESM2, study_period)
     ice, ts, psl = (
-        study_period(open_zarr(CESM2.format(name))[name].isel(member_id=index))
+        period(open_zarr(archive.format(name))[name].sel(member_id=member))
         for name in ("ICEFRAC", "TS", "PSL")
     )
     land = fixed_field("CESM2", "sftlf") / 100
@@ -150,37 +162,44 @@ def cesm2_ice(ice: xr.DataArray) -> xr.Dataset:
     return arctic_ice(ice, area, lat, lon)
 
 
-def cmip6_members(model: str) -> list[str]:
+def cmip6_folder(model: str, recent: bool = False) -> str:
+    activity, experiment = ("ScenarioMIP", "ssp245") if recent else ("CMIP", "historical")
+    return f"CMIP6/{activity}/{MODELS[model][0]}/{model}/{experiment}"
+
+
+def cmip6_members(model: str, recent: bool = False) -> list[str]:
     """Simulations that provide every variable."""
-    institution, variant = MODELS[model]
-    runs = list_folders(f"CMIP6/CMIP/{institution}/{model}/historical")
+    _, variant = MODELS[model]
+    runs = list_folders(cmip6_folder(model, recent))
     runs = [run for run in runs if f"{variant}f" in run.split("/")[-1]]
     with ThreadPoolExecutor(16) as pool:
         complete = pool.map(lambda run: all(list_folders(f"{run}/{v}") for v in VARIABLES), runs)
     return [run.split("/")[-1] for run, kept in zip(runs, complete, strict=True) if kept]
 
 
-def load_cmip6(model: str, member: str) -> xr.Dataset:
-    run = f"CMIP6/CMIP/{MODELS[model][0]}/{model}/historical/{member}"
+def load_cmip6(model: str, member: str, recent: bool = False) -> xr.Dataset:
+    run, period = f"{cmip6_folder(model, recent)}/{member}", study_period
+    if recent:
+        period = recent_period
     # Folder names end in the grid label, which differs between models.
     native, ts, psl = (open_latest(list_folders(f"{run}/{name}")[0]) for name in VARIABLES)
-    ice = study_period(native.siconc) / 100
+    ice = period(native.siconc) / 100
     area = fixed_field(model, "areacello")
     arctic = arctic_ice(ice, area, coordinate(native, "lat"), coordinate(native, "lon"))
     land = fixed_field(model, "sftlf") / 100
-    return arctic.merge(climate_indices(study_period(ts.ts), land, study_period(psl.psl)))
+    return arctic.merge(climate_indices(period(ts.ts), land, period(psl.psl)))
 
 
-def members(model: str) -> list[str]:
-    return cesm2_members() if model == "CESM2" else cmip6_members(model)
+def members(model: str, recent: bool = False) -> list[str]:
+    return cesm2_members() if model == "CESM2" else cmip6_members(model, recent)
 
 
-def save_member(data: Path, model: str, member: str) -> None:
+def save_member(data: Path, model: str, member: str, recent: bool = False) -> None:
     """Write one compact simulation file, unless it already exists."""
-    target = data / "ensembles" / model / f"{member}.nc"
+    target = data / ("recent" if recent else "ensembles") / model / f"{member}.nc"
     if target.exists():
         return
-    run = load_cesm2(member) if model == "CESM2" else load_cmip6(model, member)
+    run = load_cesm2(member, recent) if model == "CESM2" else load_cmip6(model, member, recent)
     run.attrs = {"model": model, "member": member}
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_suffix(".part")
@@ -192,7 +211,7 @@ def save_member(data: Path, model: str, member: str) -> None:
 def load_pressure(model: str, member: str) -> xr.DataArray:
     if model == "CESM2":
         return study_period(open_zarr(CESM2.format("PSL")).PSL.sel(member_id=member))
-    run = f"CMIP6/CMIP/{MODELS[model][0]}/{model}/historical/{member}"
+    run = f"{cmip6_folder(model)}/{member}"
     return study_period(open_latest(list_folders(f"{run}/Amon/psl")[0]).psl)
 
 
@@ -208,10 +227,15 @@ def urals_pressure(data: Path, model: str, runs: list[str], workers: int = 6) ->
     return xr.load_dataset(path).urals.sel(run=runs).values
 
 
-def save_ensemble(data: Path, model: str, workers: int = 4) -> None:
-    names = members(model)
+def save_ensemble(data: Path, model: str, recent: bool = False, workers: int = 4) -> None:
+    """Keep 1920-2014, or 2015-2026 of the simulations whose earlier part is already here."""
+    names = members(model, recent)
+    if recent:
+        names = [n for n in names if (data / "ensembles" / model / f"{n}.nc").exists()]
     print(f"{model}: {len(names)} simulations", flush=True)
     with ThreadPoolExecutor(workers) as pool:
-        for count, _ in enumerate(pool.map(lambda m: save_member(data, model, m), names), 1):
+        for count, _ in enumerate(
+            pool.map(lambda m: save_member(data, model, m, recent), names), 1
+        ):
             if count % 5 == 0 or count == len(names):
                 print(f"{model}: {count}/{len(names)}", flush=True)

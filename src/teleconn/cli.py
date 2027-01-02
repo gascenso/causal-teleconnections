@@ -7,11 +7,13 @@ from teleconn.download import download, is_complete, read_manifest
 from teleconn.ensembles import MODELS, save_ensemble
 from teleconn.failures import failures_report
 from teleconn.ice_removal import ice_report
+from teleconn.observations import save_observations
 from teleconn.persistence import persistence_report
 from teleconn.records import RECORDS
 from teleconn.report import trials_report, truth_report
 from teleconn.series import EXPERIMENTS, save_series
 from teleconn.trials import run_trials
+from teleconn.verdicts import verdicts_report
 
 
 def status(data: Path) -> None:
@@ -31,6 +33,7 @@ def main() -> None:
     get.add_argument("groups", nargs="*", help="groups in data/manifest.csv (default: all)")
     ensemble = commands.add_parser("ensemble", help="stream a free-running ensemble")
     ensemble.add_argument("models", nargs="*", help=f"any of CESM2, {', '.join(MODELS)}")
+    ensemble.add_argument("--recent", action="store_true", help="2015-2026, from scenario runs")
     commands.add_parser("status", help="show which data are present")
     reduce = commands.add_parser("series", help="reduce simulations to monthly regional series")
     reduce.add_argument("experiments", nargs="*", help=f"any of {', '.join(EXPERIMENTS)}")
@@ -44,12 +47,14 @@ def main() -> None:
     commands.add_parser("ice", help="effect of the ice on the NAO, and who reports it")
     why = commands.add_parser("why", help="Experiment 4: what causes the errors")
     why.add_argument("tests", nargs="*", help="any of slow, many, warming, monthly, causes")
+    commands.add_parser("observe", help="download the observations and reduce them")
+    commands.add_parser("verdicts", help="Experiment 5: published claims, recalibrated")
     args = parser.parse_args()
     if args.command == "download":
         download(args.data, args.groups)
     elif args.command == "ensemble":
         for model in args.models or ("CESM2", *MODELS):
-            save_ensemble(args.data, model)
+            save_ensemble(args.data, model, args.recent)
     elif args.command == "series":
         for experiment in args.experiments or EXPERIMENTS:
             save_series(args.data, experiment)
@@ -66,5 +71,9 @@ def main() -> None:
         ice_report(args.data, Path("outputs"))
     elif args.command == "why":
         failures_report(args.data, Path("outputs"), args.tests)
+    elif args.command == "observe":
+        save_observations(args.data)
+    elif args.command == "verdicts":
+        verdicts_report(args.data, Path("outputs"))
     else:
         status(args.data)

@@ -171,9 +171,10 @@ All of it is public. Large ensembles are streamed and reduced on the fly, so lit
 | Imposed Atlantic, IPSL and EC-Earth3 | ESGF | 6.0 GB | In this repository |
 | Six free-running ensembles | Amazon and Google clouds | About 2 GB kept | In this repository |
 | Ice-removal experiments, 5 models | ESGF | 5.1 GB | In this repository |
-| Satellite sea ice, 1978–2026 | [NOAA/NSIDC Climate Data Record V6](https://noaadata.apps.nsidc.org/NOAA/G02202_V6/) | Small | Needed for Experiment 5 |
-| Sea ice before 1979 | HadISST or NSIDC SIBT1850 | Small | Needed for Experiment 5 |
-| Observed climate indices and temperatures | NOAA PSL, CPC and NCEI | Small | Needed for Experiment 5 |
+| Satellite sea ice, 1978–2026 | [NOAA/NSIDC Climate Data Record V6](https://noaadata.apps.nsidc.org/NOAA/G02202_V6/) | 0.1 GB | In this repository |
+| Sea ice from 1950 | [HadISST](https://www.metoffice.gov.uk/hadobs/hadisst/) | Small | In this repository |
+| Observed ocean temperature, pressure and global temperature | NOAA ERSST v5, JRA-3Q, GISTEMP v4 | 0.3 GB | In this repository |
+| The free-running ensembles, 2015–2026 | Same clouds, scenario runs | 0.3 GB kept | In this repository |
 
 "In this repository" means fetched by its commands, not stored in Git.
 
@@ -266,7 +267,7 @@ Results are also plotted against link strength. If real links are stronger than 
 
 - Barents–Kara ice → winter NAO (Kretschmer, Siew)
 - Atlantic variability and Niño3 → winter ice (Vaideanu)
-- NAO → the Labrador/Barents ice contrast ([Caian et al., 2018](https://doi.org/10.1007/s00382-017-3618-9))
+- A winter ice pattern over the Labrador and Barents seas → the NAO one year later ([Caian et al., 2018](https://doi.org/10.1007/s00382-017-3618-9)). An earlier version of this plan had the direction wrong
 - Our own claim that ice drives the indices more than the reverse
 
 Each gets a detection result and a measure of **how much that result should change our mind**: the chance of detecting a real link divided by the chance of a false alarm. A ratio near 1 means a detection is uninformative. In the pilot it is about 1.2 for Atlantic→ice with cross mapping, and about 3 for ENSO→ice with Granger over 45 years.
@@ -428,6 +429,57 @@ Written before any of these tests was run. The problems themselves were already 
 - *Is regression right with unlimited data?* For every link with an experiment, the regression over all free-running winters (1940–2014, average of the simulations removed) is compared with the experiment: lagged regression, Granger, and Granger with the other two of El Niño, the Atlantic and the NAO added. Both are expressed per degree of the driver, or per area of ice, and then scaled by the yearly variation of the free-running simulations.
 - *What explains the excess for ice → NAO?* Autumn candidates are added to Granger one at a time and then all together: El Niño, the Atlantic, North Pacific pressure, pressure over the Urals (45–70°N, 40–85°E, as in Siew et al., 2021), ice of the same region in the previous summer and, for Barents–Kara, ice in the rest of the Arctic. The list is fixed here. Urals pressure is the one new series and is streamed from the same archives.
 - *Caution:* a candidate could also be a step between ice and NAO, and controlling for a step hides a real effect. The experiments already include every step, so they remain the reference.
+
+### 3.12 Choices fixed before Experiment 5
+
+Written before any link was computed from observations. The published claims are known, and so is our earlier manuscript, which used 1978–2020 data.
+
+**Observations.** The same indices and regions as in the models, recomputed from gridded data:
+
+| Series | Source |
+|---|---|
+| Sea ice, main analysis | NOAA/NSIDC satellite record, version 6. Three missing months (July 1984, December 1987, January 1988) are filled from the neighbouring months' anomalies |
+| Sea ice, longer check | HadISST, partly reconstructed before 1979 |
+| El Niño and Atlantic indices | NOAA ERSST v5 |
+| NAO, North Pacific pressure | JRA-3Q reanalysis |
+| Global temperature | GISTEMP v4 |
+
+- *Main record:* the 45 winters 1982–2026, each with the autumn before it.
+- *Check:* the 75 winters 1952–2026, with HadISST ice.
+
+**Calibration on the same winters.** The error rates so far come from model winters up to 2014. Ice loss sped up later, so the models are extended to 2026 with scenario runs (SSP2-4.5; SSP3-7.0 for CESM2). Simulations available: CESM2 50, MIROC6 50, CanESM5 25, EC-Earth3 21, IPSL 11, CNRM-CM6-1 6.
+
+- *Unrelated pairs:* as in Experiment 1, same winters as the observations. All pairs of different simulations, at most 500 per model.
+- *Same simulation:* every simulation once. Those without an extension use the winters ending in 2014.
+
+**Warming** is removed in three ways: a warming curve averaged over climate models (main, following Experiment 4), a linear trend, and global temperature (the common practice). For observations the curve is the average of the six models. For a model it is the average of the other five.
+
+**Calibrated p-value.** The share of unrelated pairs with a p-value at least as small as the observed one, averaged over the models with equal weight. A method that raises too many false alarms is thereby held to a stricter standard, link by link. The lowest and highest value over the models are also given.
+
+**The claims.** Each is tested with the method closest to the one its authors used. The other methods are shown beside it.
+
+| Claim | Links | Its own method |
+|---|---|---|
+| A. Barents–Kara ice drives the NAO (Kretschmer et al., 2016) | Barents–Kara → NAO | PCMCI+ |
+| B. El Niño drives winter ice (Vaideanu et al., 2026) | El Niño → each region | Cross mapping, information flow |
+| C. The Atlantic drives winter ice (Vaideanu et al., 2026) | Atlantic → each region | Cross mapping, information flow |
+| D. Winter ice leads the NAO by one year (Caian et al., 2018) | Winter ice of Baffin–Labrador, Barents–Kara and Okhotsk → next winter's NAO | Lagged regression, and Granger |
+| E. Ice drives the indices more than the reverse (our manuscript) | All index–ice links | Transfer entropy, manuscript setup |
+| Control: El Niño deepens the Aleutian Low | El Niño → North Pacific pressure | Lagged regression, Granger |
+
+These are our versions of the claims, with our regions and seasons, not exact replications.
+
+**A link counts as found** if its calibrated p-value is below 0.05 after false-discovery correction over the regions of its claim, with the warming curve removed. The verdict is:
+
+- *Holds:* found with the claim's own method.
+- *Found otherwise:* only with other methods.
+- *Not found:* with none.
+
+For claim E the measure is the average transfer entropy from ice to index minus that from index to ice. It is compared with the same measure in unrelated pairs, where nothing drives anything, and within single simulations.
+
+**How much should a result change our mind?** For links that the experiments show to exist in a model, the hit rate at the calibrated threshold is computed in that model. Starting from even odds, a detection raises the belief in a link to hit rate / (hit rate + false-alarm rate). A missed detection lowers it to the corresponding value. This assumes that real links are as strong as in the models. For ice → NAO the experiments show almost no effect, so no such number exists. Instead, the share of reports within single simulations is given.
+
+**Also reported:** the size of each observed link compared with the same link in the simulations, and how slowly the observed series vary compared with the models, because that decides which model's error rates are the most relevant.
 
 ---
 
