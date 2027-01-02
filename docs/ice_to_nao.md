@@ -88,7 +88,8 @@ perfectly.
   remains (p = 0.003).
 - **What is left for Barents–Kara is unexplained.** Another common driver is possible:
   [Siew et al. (2021)](https://doi.org/10.1126/sciadv.abg4893) point to pressure over the Urals. So is
-  a real difference between natural and imposed ice changes (see the limits).
+  a real difference between natural and imposed ice changes (see the limits). Tested since: Urals
+  pressure explains about 30% ([why_methods_fail.md](why_methods_fail.md)).
 
 ## What this means for the paper
 

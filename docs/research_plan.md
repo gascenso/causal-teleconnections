@@ -389,6 +389,8 @@ Written before any effect was computed from the full set of runs. Two things wer
 
 ### 3.11 Choices fixed before Experiment 4
 
+> **Results:** see [why_methods_fail.md](why_methods_fail.md).
+
 Written before any of these tests was run. The problems themselves were already visible in Experiments 1 to 3; these tests ask what causes them. Each takes the earlier records and **changes one thing only**. If that thing is the cause, the error rate should return to normal, meaning at most 7.5% false alarms. All methods, thresholds and random pairs are those of section 3.9 unless stated.
 
 **Test 1. Slow variability.**

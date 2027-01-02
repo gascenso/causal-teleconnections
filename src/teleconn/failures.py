@@ -18,7 +18,8 @@ from teleconn import methods
 from teleconn.ensembles import MODELS, urals_pressure
 from teleconn.ice_removal import GROUPS, ice_effects, imposed_ice, interval, weighted
 from teleconn.records import INDICES, MONTHS, RECORDS, cut
-from teleconn.scores import NAMES, THRESHOLD, known_truth, open_trials
+from teleconn.report import right_figure, why_figure
+from teleconn.scores import NAMES, SIGNED, THRESHOLD, known_truth, open_trials
 from teleconn.trials import (
     AUTUMN,
     DRIVERS,
@@ -37,6 +38,7 @@ ALL_MODELS = ("CESM2", *MODELS)
 PACIFIC_MODELS = ("CESM2", "IPSL-CM6A-LR")
 ATLANTIC_MODELS = ("IPSL-CM6A-LR", "EC-Earth3")
 NOISE_COLUMNS, NOISE_REPEATS = (0, 1, 2, 5, 10), 5
+SCRAMBLED = [f"scrambled_{number}" for number in range(1, NOISE_REPEATS + 1)]
 CONTROLS = ("third simulation", "own average", "other models")
 MONTHLY = {"winter months": range(1, 4), "all months": range(1, 13)}  # 1 is January.
 MONTHLY_METHODS = ("lagged regression", "Granger", "transfer entropy, compact")
@@ -150,7 +152,7 @@ def slow_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
 
 
 def manuscript_drop(data, model, draws) -> np.ndarray:
-    """Transfer entropy (draw, control, link): no control, global temperature, scrambled."""
+    """Transfer entropy (draw, control, link): none, global temperature, each scrambled copy."""
     free, _, targets = simulations(data, model)
     at, shape, out = free.variables.index, RECORDS["45"], []
     for number, index_runs, other_runs in draws:
@@ -163,11 +165,9 @@ def manuscript_drop(data, model, draws) -> np.ndarray:
         for driver, target in links(targets):
             x, y = raw[at(driver)][:, MONTHS], raw[at(target)]
             past = y[:, MONTHS[-1:]]
-            none, real, *noise = (
-                methods.transfer_entropy(x, y[:, [WINTER]], np.column_stack([past, *extra]))[0]
-                for extra in ((), (world,), *((m,) for m in mixed))
-            )
-            result.append((none, real, np.mean(noise)))
+            controls = [past, *(np.column_stack([past, c]) for c in (world, *mixed))]
+            later = y[:, [WINTER]]
+            result.append([methods.transfer_entropy(x, later, c)[0] for c in controls])
         out.append(np.transpose(result))
     return np.array(out)
 
@@ -195,14 +195,38 @@ def noisy_controls(data, model, record, draws) -> np.ndarray:
     return np.array(out)
 
 
+def drop_summary(drops: pd.DataFrame) -> pd.DataFrame:
+    """How much of the drop caused by global temperature a scrambled copy of it reproduces.
+
+    As in the earlier manuscript, negative values count as zero and links are summarised by their
+    99th percentile. For El Nino -> pressure, one real link, the plain mean is used.
+    """
+    from_index = drops.driver.isin(DRIVERS) & (drops.target != PRESSURE)
+    from_ice = drops.target.isin(DRIVERS) & (drops.driver != PRESSURE)
+    pressure = (drops.driver == "nino34") & (drops.target == PRESSURE)
+    rows = []
+    for name, chosen in (("index -> ice", from_index), ("ice -> index", from_ice),
+                         ("El Nino -> pressure", pressure)):  # fmt: skip
+        values = drops.loc[chosen, ["none", "global_temperature", *SCRAMBLED]]
+        one_link = name == "El Nino -> pressure"
+        level = values.mean() if one_link else values.clip(lower=0).quantile(0.99)
+        none, real, noise = level["none"], level["global_temperature"], level[SCRAMBLED].mean()
+        rows.append({"links": name, "none": none, "global_temperature": real, "scrambled": noise,
+                     "reproduced": (none - noise) / (none - real)})  # fmt: skip
+    return pd.DataFrame(rows)
+
+
 def many_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
     jobs = [((data, m), draws_of(outputs, m, "same", "45")) for m in ALL_MODELS]
     drops = []
     for model, result in zip(ALL_MODELS, spread(pool, manuscript_drop, jobs, 2), strict=True):
         pairs = links(simulations(data, model)[2])
-        table = pd.DataFrame(result.mean(0).T, columns=["none", "global_temperature", "scrambled"])
-        table["driver"], table["target"] = zip(*pairs, strict=True)
-        drops.append(table.assign(model=model, group=[group(*pair) for pair in pairs]))
+        rows = np.moveaxis(result, 1, 2).reshape(-1, 2 + NOISE_REPEATS)
+        table = pd.DataFrame(rows, columns=["none", "global_temperature", *SCRAMBLED])
+        place = pd.DataFrame(pairs, columns=["driver", "target"])
+        place["group"] = [group(*pair) for pair in pairs]
+        place = pd.concat([place] * len(result), ignore_index=True)
+        drops.append(pd.concat([place, table], axis=1).assign(model=model))
     cases = [(m, r) for m in PACIFIC_MODELS for r in ("45", "75", "150", "300")]
     jobs = [((data, m, r), draws_of(outputs, m, "same", r)) for m, r in cases]
     found = []
@@ -212,7 +236,12 @@ def many_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
             for method, value in zip(MONTHLY_METHODS[1:], share[i], strict=True):
                 found.append({"model": model, "record": record, "noise_columns": columns,
                               "method": method, "share": value})  # fmt: skip
-    return {"many_drop": pd.concat(drops), "many_noise": pd.DataFrame(found)}
+    drops = pd.concat(drops)
+    return {
+        "many_drop": drops,
+        "many_summary": drop_summary(drops),
+        "many_noise": pd.DataFrame(found),
+    }
 
 
 # Test 3. Global temperature.
@@ -259,13 +288,28 @@ def warming_controls(data, model, record, draws) -> np.ndarray:
     return np.array(out)
 
 
-def right_sign(data: Path, model: str, pairs: list[tuple]) -> np.ndarray:
+def true_signs(data: Path, model: str, pairs: list[tuple]) -> np.ndarray:
     """Sign of the links labelled present (0 for the others)."""
     truth = known_truth(data, model)
     if truth.empty:
         return np.zeros(len(pairs))
     truth = truth[truth.label == "present"].set_index(["driver", "target"]).effect
     return np.array([np.sign(truth.get(pair, 0)) for pair in pairs])
+
+
+def hit_shares(result: np.ndarray, sign: np.ndarray, names, pairs, **keys) -> pd.DataFrame:
+    """Shares of links found, and found with the right sign where the method gives one.
+
+    result: (draw, strength and p, method, link).
+    """
+    found = result[:, 1] < THRESHOLD
+    signed = np.isin(names, SIGNED)[:, None]
+    table = shares(found, names, pairs, **keys)
+    table["right_sign"] = shares(
+        found & ((np.sign(result[:, 0]) == sign) | ~signed), names, pairs
+    ).share
+    table["present"] = np.tile(sign != 0, len(names))
+    return table
 
 
 def warming_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
@@ -276,7 +320,7 @@ def warming_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
         cases, spread(pool, warming_controls, jobs, 5), strict=True
     ):
         pairs = links(simulations(data, model)[2])
-        sign = right_sign(data, model, pairs)
+        sign = true_signs(data, model, pairs)
         earlier = {
             "own global temperature": "global temperature",
             "linear trend": "trend",
@@ -287,13 +331,8 @@ def warming_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
             for name, treatment in earlier.items()
         } | {name: new[:, i] for i, name in enumerate(CONTROLS)}
         for name, result in results.items():
-            found, strength = result[:, 1] < THRESHOLD, result[:, 0]
             keys = {"model": model, "record": record, "kind": kind, "control": name}
-            table = shares(found, METHODS, pairs, **keys)
-            agrees = found & (np.sign(strength) == sign)
-            table["right_sign"] = shares(agrees, METHODS, pairs).share
-            table["present"] = np.tile(sign != 0, len(METHODS))
-            tables.append(table)
+            tables.append(hit_shares(result, sign, METHODS, pairs, **keys))
     return {"warming": pd.concat(tables)}
 
 
@@ -361,17 +400,13 @@ def monthly_test(pool, data: Path, outputs: Path) -> dict[str, pd.DataFrame]:
         cases, spread(pool, monthly_links, jobs, 5), strict=True
     ):
         pairs = links(simulations(data, model)[2])
-        sign = right_sign(data, model, pairs)
+        sign = true_signs(data, model, pairs)
         places = [METHODS.index(name) for name in MONTHLY_METHODS]
         results = {"seasonal": usual(outputs, model, kind, "45", treatment)[:, :, places]}
         results |= {name: new[:, :, i] for i, name in enumerate(MONTHLY)}
         for name, result in results.items():
-            found, strength = result[:, 1] < THRESHOLD, result[:, 0]
             keys = {"model": model, "kind": kind, "treatment": treatment, "data": name}
-            table = shares(found, MONTHLY_METHODS, pairs, **keys)
-            agrees = found & (np.sign(strength) == sign)
-            table["right_sign"] = shares(agrees, MONTHLY_METHODS, pairs).share
-            table["present"] = np.tile(sign != 0, len(MONTHLY_METHODS))
+            table = hit_shares(result, sign, MONTHLY_METHODS, pairs, **keys)
             untested = (name == "all months") & (table.method == MONTHLY_METHODS[2])
             tables.append(table[~untested])
     return {"monthly": pd.concat(tables)}
@@ -505,6 +540,8 @@ TESTS = {
     "causes": causes_test,
 }
 
+FIGURE_TABLES = ("slow", "warming", "monthly", "many_noise", "causes_links")
+
 
 def failures_report(data: Path, outputs: Path, tests: list[str], workers: int = 16) -> None:
     """Run the tests and write one table each to outputs/why_*.csv."""
@@ -515,3 +552,6 @@ def failures_report(data: Path, outputs: Path, tests: list[str], workers: int = 
             for table_name, table in TESTS[name](pool, data, outputs).items():
                 table.to_csv(outputs / f"why_{table_name}.csv", index=False, float_format="%.4g")
             print(f"{name}: done", flush=True)
+    if all((outputs / f"why_{name}.csv").exists() for name in FIGURE_TABLES):
+        why_figure(outputs)
+        right_figure(outputs)

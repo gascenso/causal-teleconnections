@@ -82,3 +82,26 @@ def test_slope_allows_for_a_common_cause():
     assert failures.member_slope(x, y)[0] == pytest.approx(0.5, abs=0.06)
     mean, error, freedom = failures.member_slope(x, y, [cause])
     assert abs(mean) < 3 * error and freedom == 29
+
+
+def test_sign_counts_only_for_methods_that_give_one():
+    names, pairs = ["Granger", "transfer entropy, compact"], [("nino34", "npi")]
+    result = np.zeros((4, 2, 2, 1))
+    result[:, 0] = np.array([1, 1, -1, 1])[:, None, None]  # Strength. The true sign is negative.
+    result[:, 1] = 0.01
+    table = failures.hit_shares(result, np.array([-1]), names, pairs).set_index("method")
+    assert table.right_sign.tolist() == [0.25, 1.0]
+    assert table.share.tolist() == [1.0, 1.0]
+
+
+def test_drop_summary_recognises_a_control_that_acts_like_noise():
+    pairs = [("nino34", "Bering"), ("Bering", "nino34"), ("nino34", "npi")]
+    drops = pd.DataFrame(pairs * 50, columns=["driver", "target"])
+    drops["none"], drops["global_temperature"] = 0.4, [0.1, 0.2, 0.3] * 50
+    drops[failures.SCRAMBLED] = 0.3
+    table = failures.drop_summary(drops).set_index("links").reproduced
+    assert table.round(3).to_dict() == {
+        "index -> ice": 0.333,
+        "ice -> index": 0.5,
+        "El Nino -> pressure": 1.0,
+    }

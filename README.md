@@ -12,9 +12,10 @@ pass are then applied to observations.
 - [docs/go_no_go.md](docs/go_no_go.md): what the model experiments say the true effects are
 - [docs/experiments_1_3.md](docs/experiments_1_3.md): how often each method is wrong, and how much data it needs
 - [docs/ice_to_nao.md](docs/ice_to_nao.md): what the ice does to the NAO, and what the methods say
+- [docs/why_methods_fail.md](docs/why_methods_fail.md): what causes the errors, and how to avoid some of them
 
-**Status:** Experiments 1, 2 and 3 done for El Niño, the Atlantic and the effect of sea ice on the NAO.
-Next: Experiments 4 and 5.
+**Status:** Experiments 1 to 4 done, including the effect of sea ice on the NAO. Next: Experiment 5,
+the observations.
 
 ## Install
 
@@ -65,6 +66,7 @@ teleconn trials CESM2   # Experiments 1 and 3: every method on many records, 40-
 teleconn scores         # their error rates: tables and figures in outputs/
 teleconn persistence    # check of the false alarms caused by slow variability
 teleconn ice            # effect of sea ice on the NAO, and which methods report it
+teleconn why            # Experiment 4: what causes the errors, about 45 minutes
 ```
 
 ## Develop

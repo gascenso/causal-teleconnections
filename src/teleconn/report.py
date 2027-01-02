@@ -17,7 +17,7 @@ from teleconn.regions import NAMES
 from teleconn.trials import KINDS, METHODS
 
 INK, MUTED, GRID, BLUE = "#191919", "#666666", "#e6e6e6", "#257de0"
-ORANGE = "#f47230"
+ORANGE, AQUA = "#f47230", "#00b894"
 STYLE = {"font.size": 10, "text.color": INK, "xtick.color": MUTED, "ytick.color": INK}
 PANELS = [
     ("ENSO", "CESM2", "El Niño, CESM2"),
@@ -371,3 +371,130 @@ def ice_figure(effects: pd.DataFrame, regressions: pd.DataFrame, path: Path) -> 
         figure.tight_layout(rect=(0, 0, 1, 0.94))
         figure.savefig(path, dpi=200, facecolor="white")
         plt.close(figure)
+
+
+METHOD_LOOKS = {
+    "lagged regression": ("Lagged regression", BLUE),
+    "Granger": ("Granger", ORANGE),
+    "transfer entropy, compact": ("Transfer entropy, compact", AQUA),
+}
+CONTROL_LABELS = {
+    "linear trend": "Linear trend",
+    "own global temperature": "Global temperature",
+    "third simulation": "Global temp., other simulation",
+    "other models": "Warming curve, other models",
+    "own average": "Warming curve, same model",
+    "ideal": "Warming removed perfectly",
+}
+
+
+def plain(ax, title: str) -> None:
+    ax.set_title(title, loc="left", fontsize=11, fontweight="bold")
+    ax.tick_params(length=0)
+    ax.grid(axis="both", color=GRID, lw=1)
+    ax.set_axisbelow(True)
+    ax.spines[:].set_visible(False)
+
+
+def why_figure(outputs: Path) -> None:
+    """One panel for each cause of error tested by changing one thing."""
+    slow, warming, monthly, noise = (
+        pd.read_csv(outputs / f"why_{name}.csv", dtype={"record": str})
+        for name in ("slow", "warming", "monthly", "many_noise")
+    )
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(2, 2, figsize=(11.5, 8.4))
+        (ax, controls), (months, columns) = axes
+
+        rows = slow[(slow.record == "75") & (slow.treatment == "ideal")]
+        rows = rows[(rows.group == "Atlantic -> ice") & (rows.method == "lagged regression")]
+        rows = 100 * rows.pivot_table(index="model", columns="years_in", values="share")
+        rows = rows.sort_values("real")
+        places = np.arange(len(rows))
+        ax.hlines(places, rows.scrambled, rows.real, color=GRID, lw=3)
+        ax.plot(rows.scrambled, places, "o", ms=8, mfc="white", mec=BLUE, mew=2,
+                label="Years shuffled")  # fmt: skip
+        ax.plot(rows.real, places, "o", ms=8, color=BLUE, label="Real order of years")
+        ax.set_yticks(places, rows.index)
+        plain(ax, "1. Slow variability: Atlantic → ice")
+
+        rows = warming[(warming.kind == "cross") & (warming.record == "75")]
+        rows = rows[rows.method == "lagged regression"]
+        rows = rows.groupby(["model", "control", "group"]).share.mean()
+        rows = 100 * rows.groupby(["control", "group"]).median().unstack()
+        rows = rows.loc[list(CONTROL_LABELS)[::-1]]
+        for name, label, color in (("El Nino -> ice", "El Niño → ice", BLUE),
+                                   ("Atlantic -> ice", "Atlantic → ice", ORANGE)):  # fmt: skip
+            controls.plot(rows[name], places, "o", ms=8, color=color, label=label)
+        controls.set_yticks(places, [CONTROL_LABELS[name] for name in rows.index])
+        plain(controls, "2. How warming is removed")
+
+        rows = monthly[(monthly.kind == "cross") & (monthly.treatment == "trend")]
+        rows = (
+            rows[rows.group == "El Nino -> ice"].groupby(["model", "data", "method"]).share.mean()
+        )
+        rows = 100 * rows.groupby(["data", "method"]).median().unstack()
+        for method, (label, color) in METHOD_LOOKS.items():
+            values = rows[method].reindex(["seasonal", "winter months", "all months"])
+            months.plot(range(3), values, "o-", ms=8, lw=2, color=color, label=label)
+        months.set_xticks(range(3), ["Seasonal", "Monthly,\nwinter", "Monthly,\nall year"])
+        months.set_xlim(-0.3, 2.3)
+        months.set_ylabel("False alarms (%)", color=MUTED)
+        plain(months, "3. Monthly data: El Niño → ice")
+
+        rows = noise[noise.record == "45"]
+        for method in ("Granger", "transfer entropy, compact"):
+            label, color = METHOD_LOOKS[method]
+            for model, style in (("CESM2", "-"), ("IPSL-CM6A-LR", "--")):
+                line = rows[(rows.method == method) & (rows.model == model)]
+                columns.plot(line.noise_columns, 100 * line.share, f"o{style}", ms=6, lw=2,
+                             color=color, label=f"{label}, {model}")  # fmt: skip
+        columns.set_xlabel("Columns of random noise added as controls", color=MUTED)
+        columns.set_ylabel("Real link found (%)", color=MUTED)
+        columns.set_xticks([0, 1, 2, 5, 10])
+        columns.set_ylim(0, 104)
+        plain(columns, "4. Too many variables: El Niño → pressure")
+
+        for panel in (ax, controls):
+            panel.axvline(5, color=MUTED, lw=1, ls=":")
+            panel.set_xlim(0, None)
+            panel.set_xlabel("False alarms (%)", color=MUTED)
+        months.axhline(5, color=MUTED, lw=1, ls=":")
+        months.set_ylim(0, None)
+        for panel in axes.flat:
+            panel.legend(frameon=False, fontsize=9, handlelength=3)
+        finish(figure, outputs / "why.png",
+               "Panels 1 and 2: lagged regression, 75 winters; 2 shows the median over six models. "
+               "Panels 3 and 4: 45 winters.\nDotted: the expected 5%.")  # fmt: skip
+
+
+def right_figure(outputs: Path) -> None:
+    """Regression over all free-running winters against the experiments, for every known link."""
+    table = pd.read_csv(outputs / "why_causes_links.csv")
+    panels = {
+        "El Niño → ice and pressure": table.driver == "nino34",
+        "Atlantic → ice": table.driver == "amv",
+        "Ice → NAO": table.target == "nao",
+    }
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(1, 3, figsize=(12, 4.8))
+        for ax, (title, chosen) in zip(axes, panels.items(), strict=True):
+            rows = table[chosen]
+            for method in ("lagged regression", "Granger"):
+                label, color = METHOD_LOOKS[method]
+                one = rows[rows.estimate == method]
+                ax.errorbar(one.experiment, one.effect, xerr=1.96 * one.experiment_error,
+                            yerr=1.96 * one.error, fmt="o", ms=6, color=color, elinewidth=1,
+                            alpha=0.85, label=label)  # fmt: skip
+            low, high = min(*ax.get_xlim(), *ax.get_ylim()), max(*ax.get_xlim(), *ax.get_ylim())
+            ax.plot([low, high], [low, high], color=MUTED, lw=1, zorder=0)
+            ax.set_xlim(low, high)
+            ax.set_ylim(low, high)
+            ax.set_aspect("equal")
+            ax.set_xlabel("Experiment", color=MUTED)
+            plain(ax, title)
+        axes[0].set_ylabel("Regression, all simulated winters", color=MUTED)
+        axes[0].legend(frameon=False, fontsize=9)
+        finish(figure, outputs / "why_regression.png",
+               "Effects in standard deviations per standard deviation of the driver, one point per "
+               "link and model, with 95% intervals. On the line: regression is right.")  # fmt: skip
