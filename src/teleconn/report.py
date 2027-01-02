@@ -17,6 +17,7 @@ from teleconn.regions import NAMES
 from teleconn.trials import KINDS, METHODS
 
 INK, MUTED, GRID, BLUE = "#191919", "#666666", "#e6e6e6", "#257de0"
+ORANGE = "#f47230"
 STYLE = {"font.size": 10, "text.color": INK, "xtick.color": MUTED, "ytick.color": INK}
 PANELS = [
     ("ENSO", "CESM2", "El Niño, CESM2"),
@@ -305,7 +306,7 @@ def recovery_figure(present: pd.DataFrame, path: Path, treatment: str = "ideal")
             for ax, method in zip(row, ROWS, strict=True):
                 one = link[link.method == method]
                 ax.axhline(80, color=GRID, lw=1)
-                ax.plot(one.years, 100 * one.false_alarm, color="#f47230", lw=2, ls="--")
+                ax.plot(one.years, 100 * one.false_alarm, color=ORANGE, lw=2, ls="--")
                 ax.plot(one.years, 100 * one.hit, color=BLUE, lw=2)
                 length_axis(ax)
                 ax.set_yticks([0, 50, 80, 100])
@@ -314,3 +315,59 @@ def recovery_figure(present: pd.DataFrame, path: Path, treatment: str = "ideal")
         finish(figure, path,
                "Years of data.   Solid blue: link found, with the right sign where the method "
                "gives one (%).   Dashed orange: false alarms for the same link (%).")  # fmt: skip
+
+
+def ice_figure(effects: pd.DataFrame, regressions: pd.DataFrame, path: Path) -> None:
+    """Effect of autumn ice on the winter NAO: experiments against regression, by model."""
+    lagged, controlled = "lagged regression", "Granger, El Nino and Atlantic controlled"
+    names = [
+        "Ice-removal experiments",
+        "Lagged regression",
+        "Regression with El Niño, the Atlantic and the autumn NAO controlled",
+    ]
+    tables = [
+        effects[effects.scale == "autumn"],
+        regressions[regressions.estimate == lagged],
+        regressions[regressions.estimate == controlled],
+    ]
+    looks = [(0.24, "o", BLUE, BLUE), (0, "s", ORANGE, ORANGE), (-0.24, "s", ORANGE, "white")]
+    panels = {"Whole Arctic": "Whole Arctic ice → NAO", "Barents-Kara": "Barents–Kara ice → NAO"}
+    models = list(dict.fromkeys(effects.model))
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(1, 2, figsize=(10.5, 5.4), sharex=True, sharey=True)
+        for ax, (driver, title) in zip(axes, panels.items(), strict=True):
+            ax.axvspan(-truth.NEGLIGIBLE, truth.NEGLIGIBLE, color="#f2f2f2", lw=0)
+            ax.axvline(0, color=MUTED, lw=1)
+            ax.axhline(0.5, color=GRID, lw=1)
+            for name, table, (shift, marker, edge, fill) in zip(names, tables, looks, strict=True):
+                rows = table[table.driver == driver].set_index("model")
+                for place, model in enumerate(reversed(models)):
+                    if model not in rows.index:
+                        if shift == 0:
+                            ax.text(0, place, "no such experiment", ha="center", va="center",
+                                    color=MUTED, fontsize=8, backgroundcolor="#f2f2f2")  # fmt: skip
+                        continue
+                    row, height = rows.loc[model], place + shift
+                    ax.plot([row.low, row.high], [height, height], color=edge, lw=2)
+                    ax.plot(row.effect, height, marker, ms=7, mfc=fill, mec=edge, mew=1.8,
+                            label=name if model == "average" else None)  # fmt: skip
+            ax.set_title(title, loc="left", fontsize=11, fontweight="bold")
+            ax.set_yticks(
+                range(len(models)), [m.replace("average", "Average") for m in models[::-1]]
+            )
+            ax.tick_params(length=0)
+            ax.grid(axis="x", color=GRID, lw=1)
+            ax.set_axisbelow(True)
+            ax.spines[["top", "right", "left"]].set_visible(False)
+            ax.spines["bottom"].set_color(GRID)
+        handles, labels = axes[0].get_legend_handles_labels()
+        figure.legend(handles, labels, loc="upper left", ncols=3, frameon=False, fontsize=9)
+        figure.supxlabel(
+            "Change in the January–March NAO, in standard deviations, per standard deviation of "
+            "autumn ice.\nPositive: less ice lowers the NAO. Bars: 95% intervals. "
+            "Grey band: negligible.",
+            fontsize=9, color=MUTED,
+        )  # fmt: skip
+        figure.tight_layout(rect=(0, 0, 1, 0.94))
+        figure.savefig(path, dpi=200, facecolor="white")
+        plt.close(figure)

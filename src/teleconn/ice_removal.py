@@ -5,6 +5,7 @@ The choices made here are fixed in docs/research_plan.md, section 3.10.
 """
 
 import re
+import warnings
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -18,8 +19,9 @@ from teleconn.ensembles import SOUTHERN_LIMIT, fixed_field, regular_cell_area
 from teleconn.indices import box_mean, nao_index
 from teleconn.records import RECORDS
 from teleconn.regions import NAMES, region_masks
+from teleconn.report import ice_figure
 from teleconn.scores import THRESHOLD, frame, open_trials, rates
-from teleconn.truth import JFM, OND, by_year, internal_sd, label, mean_interval
+from teleconn.truth import JFM, NEGLIGIBLE, OND, by_year, internal_sd, label
 
 GROUPS = {
     "CESM2": "cesm2",
@@ -56,7 +58,8 @@ def imposed_ice(data: Path) -> pd.DataFrame:
         monthly = np.einsum("myx,ryx->mr", ice.values, masks * area)
         for scale, months in SCALES.items():
             rows[experiment, scale] = monthly[months].mean(0)
-    return pd.DataFrame.from_dict(rows, orient="index", columns=NAMES)
+    index = pd.MultiIndex.from_tuples(rows, names=["experiment", "scale"])
+    return pd.DataFrame(list(rows.values()), index, NAMES)
 
 
 def read_run(path: Path, land: xr.DataArray) -> dict:
@@ -66,8 +69,11 @@ def read_run(path: Path, land: xr.DataArray) -> dict:
     ).groups()
     if not path.stem.endswith("05"):
         raise ValueError(f"{path.name} does not end in May")
-    with xr.open_dataset(path, decode_times=False) as file:
-        field = file[variable].isel(time=slice(-12, None)).load()
+    with warnings.catch_warnings():
+        # CESM2 gives the same fill value in two precisions.
+        warnings.filterwarnings("ignore", message=".*multiple fill values")
+        with xr.open_dataset(path, decode_times=False) as file:
+            field = file[variable].isel(time=slice(-12, None)).load()
     place = {"experiment": experiment, "run": run}
     if variable == "psl":
         nao = nao_index(field / 100).values
@@ -131,7 +137,8 @@ def add_labels(table: pd.DataFrame) -> pd.DataFrame:
     table = table.reset_index(drop=True)
     for _, rows in table.groupby("scale"):
         table.loc[rows.index, "label"] = label(rows.low.values, rows.high.values, rows.p.values)
-    small = (table.label != "negligible").groupby(table.driver).transform("sum") == 0
+    small = (table[["low", "high"]].abs() < NEGLIGIBLE).all(axis=1)
+    small = small.groupby(table.driver).transform("all")
     table.loc[(table.label == "negligible") & ~small, "label"] = "undetermined"
     return table
 
@@ -155,18 +162,25 @@ def ice_effects(data: Path, model: str, ice: pd.DataFrame) -> pd.DataFrame:
     return add_labels(pd.DataFrame(rows))
 
 
+def weighted(mean: pd.Series, error: pd.Series) -> tuple[float, float]:
+    """Precision-weighted mean and its standard error."""
+    weight = 1 / error**2
+    return (weight * mean).sum() / weight.sum(), weight.sum() ** -0.5
+
+
 def average(effects: pd.DataFrame) -> pd.DataFrame:
-    """Precision-weighted mean over the models, and whether the models differ (p_differ)."""
+    """Mean over the models, and whether the models differ (p_differ)."""
     rows = []
     for (driver, scale), table in effects.groupby(["driver", "scale"], sort=False):
-        row = {"model": "average", "driver": driver, "scale": scale}
-        for mean, error in (("physical", "physical_error"), ("effect", "error")):
-            weight = 1 / table[error] ** 2
-            row[mean] = (weight * table[mean]).sum() / weight.sum()
-            row[error] = weight.sum() ** -0.5
-        spread = (weight * (table.effect - row["effect"]) ** 2).sum()
-        row |= interval(row["effect"], row["error"])
-        rows.append(row | {"p_differ": stats.chi2.sf(spread, len(table) - 1)})
+        mean, error = weighted(table.effect, table.error)
+        physical, physical_error = weighted(table.physical, table.physical_error)
+        spread = (((table.effect - mean) / table.error) ** 2).sum()
+        rows.append(
+            {"model": "average", "driver": driver, "scale": scale}
+            | interval(mean, error)
+            | {"physical": physical, "physical_error": physical_error}
+            | {"p_differ": stats.chi2.sf(spread, len(table) - 1)}
+        )
     return add_labels(pd.DataFrame(rows))
 
 
@@ -203,30 +217,53 @@ def regression(data: Path, model: str) -> pd.DataFrame:
     """Link between ice and winter NAO over all free-running winters, per standard deviation."""
     free = xr.load_dataset(data / "series" / f"{model}_free.nc")
     free = free - free.mean("run")
-    ice, later_ice = by_year(free.ice_area, OND)[..., :-1], by_year(free.ice_area, JFM)[..., 1:]
-    past, nao = by_year(free.nao, OND)[..., :-1], by_year(free.nao, JFM)[..., 1:]
-    ice, later_ice, past, nao = (v[..., -STUDY_WINTERS:] for v in (ice, later_ice, past, nao))
+    autumn = {
+        name: by_year(free[name], OND)[..., :-1][..., -STUDY_WINTERS:]
+        for name in ("ice_area", "nao", "nino34", "amv")
+    }
+    winter = {
+        name: by_year(free[name], JFM)[..., 1:][..., -STUDY_WINTERS:]
+        for name in ("ice_area", "nao")
+    }
+    estimates = {
+        "lagged regression": ("autumn", ()),
+        "Granger": ("autumn", ("nao",)),
+        "Granger, El Nino and Atlantic controlled": ("autumn", ("nao", "nino34", "amv")),
+        "same-season regression": ("winter", ()),
+    }
     sd_ice, sd_nao = typical_changes(data, model)
     rows = []
     for driver in DRIVERS:
         place = list(free.region.values).index(driver)
-        for name, x, control in (
-            ("lagged regression", ice, None),
-            ("Granger", ice, past),
-            ("same-season regression", later_ice, None),
-        ):
+        for name, (season, controls) in estimates.items():
+            ice = (autumn if season == "autumn" else winter)["ice_area"][:, place]
             slopes = []
-            for run in range(len(nao)):
-                columns = [x[run, place], np.ones(STUDY_WINTERS)]
-                columns += [] if control is None else [control[run]]
-                design = np.column_stack(columns)
-                slopes.append(np.linalg.lstsq(design, nao[run], rcond=None)[0][0])
-            scale = "winter" if x is later_ice else "autumn"
-            unit = sd_ice.loc[driver, scale] / sd_nao
-            mean, low, high, p = mean_interval(np.array(slopes) * unit)
-            rows.append({"model": model, "driver": driver, "estimate": name, "scale": scale,
-                         "effect": mean, "low": low, "high": high, "p": p})  # fmt: skip
+            for run, nao in enumerate(winter["nao"]):
+                columns = [ice[run], np.ones_like(nao), *(autumn[c][run] for c in controls)]
+                slopes.append(np.linalg.lstsq(np.column_stack(columns), nao, rcond=None)[0][0])
+            effects = np.array(slopes) * sd_ice.loc[driver, season] / sd_nao
+            error = effects.std(ddof=1) / np.sqrt(len(effects))
+            row = {"model": model, "driver": driver, "estimate": name, "scale": season}
+            rows.append(row | interval(effects.mean(), error, len(effects) - 1))
     return pd.DataFrame(rows)
+
+
+def compare(regressions: pd.DataFrame, effects: pd.DataFrame) -> pd.DataFrame:
+    """Add model averages, and the p-value of the difference from the experiments."""
+    regressions = regressions.merge(effects[["model", "driver"]].drop_duplicates())
+    rows = []
+    for keys, table in regressions.groupby(["driver", "estimate", "scale"], sort=False):
+        row = dict(zip(("driver", "estimate", "scale"), keys, strict=True))
+        rows.append({"model": "average"} | row | interval(*weighted(table.effect, table.error)))
+    table = pd.concat([regressions, pd.DataFrame(rows)], ignore_index=True)
+    for scale in SCALES:
+        truth = effects[effects.scale == scale].set_index(["model", "driver"])
+        truth = truth.loc[list(zip(table.model, table.driver, strict=True))]
+        gap = (table.effect.values - truth.effect.values) / np.hypot(
+            table.error, truth.error.values
+        )
+        table[f"p_differs_{scale}"] = 2 * stats.norm.sf(np.abs(gap))
+    return table
 
 
 def justified_rate(size: float, years: int) -> float:
@@ -272,10 +309,12 @@ def ice_report(data: Path, outputs: Path) -> None:
                 save_runs(data, model, pool)
     ice = imposed_ice(data)
     effects = [ice_effects(data, model, ice) for model in GROUPS]
+    every = pd.concat([*effects, average(pd.concat(effects))])
+    regressions = compare(pd.concat([regression(data, model) for model in GROUPS]), every)
     tables = {
-        "effects": pd.concat([*effects, average(pd.concat(effects))]),
+        "effects": every,
         "checks": pd.concat([checks(data, model, ice) for model in GROUPS]),
-        "regression": pd.concat([regression(data, model) for model in GROUPS]),
+        "regression": regressions,
         "reported": pd.concat(
             [reported(outputs, m, e) for m, e in zip(GROUPS, effects, strict=True)]
         ),
@@ -284,3 +323,4 @@ def ice_report(data: Path, outputs: Path) -> None:
         table.to_csv(outputs / f"ice_{name}.csv", index=False, float_format="%.4g")
         if name != "reported":
             print(f"\n{name}\n{table.round(3).to_string(index=False)}")
+    ice_figure(every, regressions, outputs / "ice_effects.png")

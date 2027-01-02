@@ -11,9 +11,10 @@ pass are then applied to observations.
 - [docs/pilot.md](docs/pilot.md): pilot results behind the plan, and their limits
 - [docs/go_no_go.md](docs/go_no_go.md): what the model experiments say the true effects are
 - [docs/experiments_1_3.md](docs/experiments_1_3.md): how often each method is wrong, and how much data it needs
+- [docs/ice_to_nao.md](docs/ice_to_nao.md): what the ice does to the NAO, and what the methods say
 
-**Status:** Experiments 1, 2 and 3 done for El Niño and the Atlantic. Next: the effect of sea ice on the
-atmosphere (ice-removal experiments), then Experiments 4 and 5.
+**Status:** Experiments 1, 2 and 3 done for El Niño, the Atlantic and the effect of sea ice on the NAO.
+Next: Experiments 4 and 5.
 
 ## Install
 
@@ -33,7 +34,7 @@ Versions are pinned in `pyproject.toml`.
 Run from the repository root. Nothing under `data/` is tracked except the file list.
 
 ```powershell
-teleconn download                      # intervention experiments, 10.6 GB
+teleconn download                      # intervention experiments, 15.7 GB
 teleconn ensemble                      # free-running simulations, about 2 GB
 teleconn status
 ```
@@ -46,6 +47,7 @@ The download and ensemble commands can be stopped and run again: they continue w
 | `raw/ipsl_pacemaker` | 10 IPSL runs of the same kind, 1920–2014 | CMIP6 DCPP (ESGF) |
 | `raw/ipsl_atlantic` | 50 warm and 50 cold North Atlantic runs, 10 years each | CMIP6 DCPP (ESGF) |
 | `raw/ecearth_atlantic` | 32 warm and 32 cold runs of the same kind, EC-Earth3 | CMIP6 DCPP (ESGF) |
+| `raw/ice_removal_*` | 3,595 one-year runs of five models with today's, reduced or pre-industrial Arctic ice, and the ice fields imposed | CMIP6 PAMIP (ESGF) |
 | `ensembles/CESM2` | 50 free-running simulations, 1920–2014 | [CESM2 Large Ensemble](https://registry.opendata.aws/ncar-cesm2-lens/) |
 | `ensembles/...` | The same from IPSL-CM6A-LR (32), EC-Earth3 (22), CanESM5 (40), MIROC6 (50) and CNRM-CM6-1 (21) | CMIP6 (Google Cloud) |
 
@@ -62,6 +64,7 @@ teleconn truth    # Experiment 2: table, figure and go/no-go decision in outputs
 teleconn trials CESM2   # Experiments 1 and 3: every method on many records, 40-85 minutes per model
 teleconn scores         # their error rates: tables and figures in outputs/
 teleconn persistence    # check of the false alarms caused by slow variability
+teleconn ice            # effect of sea ice on the NAO, and which methods report it
 ```
 
 ## Develop

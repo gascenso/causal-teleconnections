@@ -43,6 +43,9 @@ def test_negligible_must_hold_on_both_scales():
     )
     labels = ice_removal.add_labels(table).label.tolist()
     assert labels == ["negligible", "negligible", "undetermined", "undetermined"]
+    # An effect that is clear but tiny on one scale is still small on the other.
+    table.loc[0, ["low", "high", "p"]] = [0.01, 0.05, 0.004]
+    assert ice_removal.add_labels(table).label.tolist()[:2] == ["present", "negligible"]
 
 
 def test_runs_are_read_from_the_right_months_and_boxes(tmp_path):
@@ -74,3 +77,30 @@ def test_sign_more_ice_raising_the_nao_is_positive():
     runs["nao"] = runs.experiment.map({TODAY: 0.0, LESS: -3.5, MORE: 1.6}) + 0.01 * noise
     slope, _, _ = ice_removal.slope_on_ice(runs, ice, "Whole Arctic", "autumn")
     assert slope == pytest.approx(1, abs=0.01)
+
+
+def test_a_common_driver_fools_regression_until_it_is_controlled(tmp_path):
+    rng = np.random.default_rng(0)
+    runs, years = 30, 95
+    time = pd.date_range("1920-01", periods=12 * years, freq="MS")
+    autumn = np.repeat(rng.standard_normal((runs, years)), 12, axis=1)  # El Nino, by year.
+    later = np.roll(autumn, 3, axis=1)  # Reaches the NAO the next winter.
+    noise = rng.standard_normal((4, runs, 12 * years))
+    ice = np.stack([autumn + noise[0], autumn + noise[1]], axis=1)
+    dims = ("run", "time")
+    free = xr.Dataset(
+        {
+            "ice_area": (("run", "region", "time"), ice),
+            "nao": (dims, later + noise[2]),
+            "nino34": (dims, autumn),
+            "amv": (dims, noise[3]),
+        },
+        {"time": time, "region": ["Barents-Kara", "Whole Arctic"]},
+    )
+    (tmp_path / "series").mkdir()
+    free.to_netcdf(tmp_path / "series" / "M_free.nc")
+    table = ice_removal.regression(tmp_path, "M").set_index(["driver", "estimate"])
+    for driver in ("Barents-Kara", "Whole Arctic"):
+        assert table.effect[driver, "lagged regression"] > 0.3
+        low, high = table.loc[(driver, "Granger, El Nino and Atlantic controlled"), ["low", "high"]]
+        assert low < 0.03 and high > -0.03

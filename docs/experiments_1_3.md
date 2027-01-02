@@ -106,6 +106,9 @@ This is indicative only: the ten runs of a model share one Pacific history.
 - **Long records overlap.** Even the largest ensemble holds fewer than three separate 1,500-year
   records. Read those as rough values.
 - **CESM2's El Niño is about 45% too strong,** so its El Niño links look easier to find than they are.
+- **EC-Earth3's global temperature is damped over winter land.** The files give a surface temperature
+  of −18 °C for eastern Siberia in January, against −34 °C for the air above it (one simulation). This
+  touches only the two treatments that use global temperature, in this model. Found later, not corrected.
 - **PCMCI+ looks for direct links, the experiments give total effects.** In long records it sometimes
   reports the opposite sign for this reason, in up to 100% of cases for one link.
 - **"Warming removed perfectly" is not always the best case.** Removing a trend also removes some

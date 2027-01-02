@@ -344,6 +344,8 @@ Written before any of these tests was run. The commit history shows the order.
 
 ### 3.10 Choices fixed before the ice → NAO analysis
 
+> **Results:** see [ice_to_nao.md](ice_to_nao.md).
+
 Written before any effect was computed from the full set of runs. Two things were already known:
 
 - The pilot had looked at 100 reduced-ice and 100 present-day runs of CESM2 and of CanESM5. Both intervals included zero.
