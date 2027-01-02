@@ -6,6 +6,7 @@ The choices made here are fixed in docs/research_plan.md, section 3.10.
 
 import re
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -79,11 +80,11 @@ def read_run(path: Path, land: xr.DataArray) -> dict:
     }
 
 
-def save_runs(data: Path, model: str) -> None:
+def save_runs(data: Path, model: str, pool: ProcessPoolExecutor) -> None:
     """Write one row per run to data/series/."""
     land = fixed_field(model, "sftlf") / 100
     files = sorted((data / "raw" / f"ice_removal_{GROUPS[model]}").glob("*.nc"))
-    table = pd.DataFrame([read_run(path, land) for path in files])
+    table = pd.DataFrame(pool.map(partial(read_run, land=land), files, chunksize=10))
     table = table.groupby(["experiment", "run"]).first().reset_index()
     table["batch"] = table.run.str.extract(r"(i\d+)")
     table.to_csv(data / "series" / f"{model}_ice_removal.csv", index=False)
@@ -265,9 +266,10 @@ def reported(outputs: Path, model: str, effects: pd.DataFrame) -> pd.DataFrame:
 
 def ice_report(data: Path, outputs: Path) -> None:
     """Write the effects, checks, regressions and reported links to outputs/."""
-    missing = [m for m in GROUPS if not (data / "series" / f"{m}_ice_removal.csv").exists()]
-    with ProcessPoolExecutor() as pool:
-        list(pool.map(save_runs, [data] * len(missing), missing))
+    with ProcessPoolExecutor(12) as pool:
+        for model in GROUPS:
+            if not (data / "series" / f"{model}_ice_removal.csv").exists():
+                save_runs(data, model, pool)
     ice = imposed_ice(data)
     effects = [ice_effects(data, model, ice) for model in GROUPS]
     tables = {
