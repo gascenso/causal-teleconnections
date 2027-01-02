@@ -498,3 +498,72 @@ def right_figure(outputs: Path) -> None:
         finish(figure, outputs / "why_regression.png",
                "Effects in standard deviations per standard deviation of the driver, one point per "
                "link and model, with 95% intervals. On the line: regression is right.")  # fmt: skip
+
+
+def verdict_figure(links: pd.DataFrame, path: Path) -> None:
+    """Calibrated p-values of every claimed link in 45 winters, by method."""
+    table = links[(links.record == "45") & (links.claim != "") & (links.claim != "D")]
+    common = table[table.removed == "global temperature"]
+    table = table[table.removed == "warming curve"]
+    order = {"control": 0, "A": 1, "B": 2, "C": 3}
+    rows = table[["claim", "driver", "target"]].drop_duplicates()
+    rows = rows.sort_values("claim", key=lambda c: c.map(order), kind="stable")
+    places = pd.MultiIndex.from_frame(rows[["driver", "target"]])
+    keys = {"index": ["driver", "target"], "columns": "method"}
+    value, corrected = (
+        table.pivot_table(**keys, values=v).loc[places, ROWS].values
+        for v in ("calibrated", "corrected")
+    )
+    usual = common.pivot_table(**keys, values="p").loc[places, ROWS].values < 0.05
+    names = {"npi": "North Pacific pressure", "nao": "NAO"}
+    drivers = {"nino34": "El Niño", "amv": "Atlantic", "Barents-Kara": "Barents–Kara ice"}
+    names |= {name: name.replace("-", "–") for name in NAMES}
+    labels = [f"{drivers[a]} → {names[b]}" for a, b in places]
+    found = corrected < 0.05
+    with plt.rc_context(STYLE):
+        figure, ax = plt.subplots(figsize=(11.5, 7.4))
+        texts = np.array([["<0.001" if v < 0.0005 else f"{v:.3f}" if v < 0.1 else f"{v:.2f}"
+                           for v in row] for row in value])  # fmt: skip
+        heat_map(ax, np.where(found, 0.55, 0.0), texts, found)
+        across, down = np.nonzero(usual.T)
+        ax.plot(across + 0.38, down - 0.3, "o", ms=5, color=ORANGE, clip_on=False)
+        ax.set_yticks(range(len(labels)), labels)
+        ax.set_xticks(range(len(ROWS)), [m.replace(", ", ",\n").replace(" c", "\nc", 1).replace(
+            " r", "\nr", 1).replace(" f", "\nf", 1) for m in ROWS], fontsize=9)  # fmt: skip
+        ax.xaxis.tick_top()
+        for claim in order:
+            first = np.flatnonzero(rows.claim.values == claim)[0]
+            if first:
+                ax.axhline(first - 0.5, color=MUTED, lw=1)
+        finish(figure, path,
+               "Calibrated p-values, observed winters 1982–2026, warming removed with a curve from "
+               "climate models. Blue: found.\nOrange dot: p < 0.05 by common practice (global "
+               "temperature controlled, no calibration).")  # fmt: skip
+
+
+def strength_figure(scrutiny: pd.DataFrame, simulated: pd.DataFrame, path: Path) -> None:
+    """The two observed links that were found, against the same links in the simulations."""
+    titles = {
+        "Barents-Kara -> NAO": "Barents–Kara ice → NAO",
+        "El Nino -> Whole Arctic, next winter": "El Niño → whole Arctic ice, next winter",
+    }
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharex=True)
+        for ax, (link, title) in zip(axes, titles.items(), strict=True):
+            values = simulated[simulated.link == link].r
+            observed = scrutiny[scrutiny.link == link].set_index("check").r
+            ax.hist(values, bins=np.arange(-0.7, 0.71, 0.05), color="#a9cdf5", edgecolor="white")
+            top = ax.get_ylim()[1]
+            for period, ice, style in (("1982-2026", "satellite", "-"),
+                                       ("1952-1981", "HadISST", ":")):  # fmt: skip
+                r = observed[f"{period}, {ice}"]
+                text = f"Observed,\n{period.replace('-', '–')}"
+                ax.plot([r, r], [0, 1.03 * top], color=ORANGE, lw=2.4, ls=style)
+                ax.text(r, 1.05 * top, text, ha="center", va="bottom", fontsize=9)
+            ax.set_ylim(0, 1.25 * top)
+            plain(ax, title)
+            ax.set_xlabel("Correlation", color=MUTED)
+        axes[0].set_ylabel("Simulated records", color=MUTED)
+        finish(figure, path,
+               f"Blue: {len(values)} simulations of the winters 1982–2026, six climate models. "
+               "Warming removed with a curve from climate models.")  # fmt: skip

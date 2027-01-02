@@ -20,9 +20,19 @@ from teleconn import methods
 from teleconn.failures import ALL_MODELS, control_for, hit_shares, true_signs
 from teleconn.observations import load_observations
 from teleconn.records import RECORDS, Simulations, cut, seasonal
+from teleconn.report import strength_figure, verdict_figure
 from teleconn.scores import THRESHOLD
-from teleconn.trials import AUTUMN, DRIVERS, METHODS, PRESSURE, WINTER, apply_methods, links
-from teleconn.truth import JFM, by_year, eligible, internal_sd
+from teleconn.trials import (
+    AUTUMN,
+    DRIVERS,
+    HALF_YEAR,
+    METHODS,
+    PRESSURE,
+    WINTER,
+    apply_methods,
+    links,
+)
+from teleconn.truth import JFM, OND, by_year, eligible, internal_sd, mean_interval
 
 LAST = 2026
 LENGTHS = {"45": "satellite", "75": "hadisst"}  # Ice data used for the observations.
@@ -376,6 +386,108 @@ def memory(data: Path, record: str) -> pd.DataFrame:
     return pd.DataFrame(rows).groupby(["record", "series", "source"]).memory.mean().reset_index()
 
 
+# Checks made after seeing the results, on the two links that were found unexpectedly.
+
+ICE_TO_NAO, NINO_TO_ICE = "Barents-Kara -> NAO", "El Nino -> Whole Arctic, next winter"
+
+
+def clean_rows(data: Path, name: str, record: str, ice: str, run: int = 0) -> tuple:
+    """Rows of one record with the warming curve removed, and a lookup of its variables."""
+    place = world(data, name, ice)
+    _, rows, _ = next(treated(place.recent, place.curves[0], record, run, run))
+    return rows, place.recent.variables.index
+
+
+def link_strength(rows, at, link: str, keep=slice(None), extra=()) -> tuple[float, float, int]:
+    """Correlation, p-value and number of winters of one of the two links.
+
+    El Nino -> ice next winter is given this winter's ice. `extra` holds causes to control for.
+    """
+    if link == ICE_TO_NAO:
+        x, y = rows[at("Barents-Kara"), :, AUTUMN], rows[at("nao"), :, WINTER]
+        controls = [v[keep] for v in extra]
+        control = np.column_stack(controls) if controls else None
+        return *methods.granger(x[keep], y[keep], control), len(x[keep])
+    nino, ice = (rows[at(name), :, HALF_YEAR][keep] for name in ("nino34", "Whole Arctic"))
+    return *methods.granger(nino[:-1], ice[1:], ice[:-1, None]), len(nino) - 1
+
+
+def scrutiny(data: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Periods, single winters and common causes; and the same strength in simulations."""
+    rows = []
+
+    def add(link, check, value):
+        strength, p, winters = value
+        middle, half = np.arctanh(strength), 1.96 / np.sqrt(winters - 3)
+        rows.append({"link": link, "check": check, "r": strength, "p": p,
+                     "low": np.tanh(middle - half), "high": np.tanh(middle + half)})  # fmt: skip
+
+    near, at = clean_rows(data, "observed", "45", "satellite")
+    other, _ = clean_rows(data, "observed", "45", "hadisst")
+    far, _ = clean_rows(data, "observed", "75", "hadisst")
+    years = np.arange(LAST - WINTERS + 1, LAST + 1)
+    for link in (ICE_TO_NAO, NINO_TO_ICE):
+        add(link, "1982-2026, satellite", link_strength(near, at, link))
+        add(link, "1982-2026, HadISST", link_strength(other, at, link))
+        add(link, "1952-2026, HadISST", link_strength(far, at, link))
+        add(link, "1952-1981, HadISST", link_strength(far, at, link, years < 1982))
+        add(link, "1982-2003, satellite", link_strength(near, at, link, years[-45:] < 2004))
+        add(link, "2004-2026, satellite", link_strength(near, at, link, years[-45:] > 2003))
+    ice, nao = near[at("Barents-Kara"), :, AUTUMN], near[at("nao"), :, WINTER]
+    size = pd.Series(rows[0])[["r", "low", "high"]] * nao.std() / ice.std()
+    rows.append({"link": ICE_TO_NAO, "check": "hPa per million km2", "p": rows[0]["p"], **size})
+    without = [link_strength(near, at, ICE_TO_NAO, np.arange(45) != k) for k in range(45)]
+    add(ICE_TO_NAO, "weakest after leaving out one winter", min(without))
+    table = pd.read_csv(data / "observations.csv", index_col="month", parse_dates=True)
+    urals = by_year(xr.DataArray(table.urals[:"2025"].values, dims="time"), OND)[-45:]
+    warm = world(data, "observed", "satellite").curves[0][-45:, AUTUMN]
+    urals, warm = urals - urals.mean(), warm - warm.mean()
+    urals = urals - warm * (urals @ warm) / (warm @ warm)
+    summer = near[at("Barents-Kara"), :, 0]
+    causes = {"autumn NAO": near[at("nao"), :, AUTUMN], "El Nino": near[at("nino34"), :, AUTUMN],
+              "Atlantic": near[at("amv"), :, AUTUMN], "Urals pressure": urals,
+              "North Pacific pressure": near[at(PRESSURE), :, AUTUMN],
+              "ice last summer": summer}  # fmt: skip
+    for name, cause in causes.items():
+        add(
+            ICE_TO_NAO,
+            f"controlling for {name}",
+            link_strength(near, at, ICE_TO_NAO, extra=[cause]),
+        )
+    every = list(causes.values())
+    add(ICE_TO_NAO, "controlling for all", link_strength(near, at, ICE_TO_NAO, extra=every))
+    for model in ("CESM2", "IPSL-CM6A-LR"):
+        mean, low, high, p = next_winter_effect(data, model)
+        rows.append({"link": NINO_TO_ICE, "check": f"imposed-Pacific runs, {model}",
+                     "r": mean, "p": p, "low": low, "high": high})  # fmt: skip
+    simulated = []
+    for model in ALL_MODELS:
+        for run in range(len(world(data, model, "satellite").recent.values)):
+            record, place = clean_rows(data, model, "45", "satellite", run)
+            for link in (ICE_TO_NAO, NINO_TO_ICE):
+                simulated.append(
+                    {"link": link, "model": model, "r": link_strength(record, place, link)[0]}
+                )
+    return pd.DataFrame(rows), pd.DataFrame(simulated)
+
+
+def next_winter_effect(data: Path, model: str) -> tuple[float, ...]:
+    """Effect of El Nino on whole-Arctic ice one winter later, from the imposed-Pacific runs."""
+    pacific = xr.load_dataset(data / "series" / f"{model}_pacemaker.nc")
+    free = xr.load_dataset(data / "series" / f"{model}_free.nc").sel(time=pacific.time)
+
+    def winters(field):  # October to March.
+        values = field.transpose("run", "time").values
+        january = np.arange(12, values.shape[1], 12)
+        return values[:, january[:, None] + np.arange(-3, 3)].mean(-1)
+
+    imposed, control = (winters(s.ice_area.sel(region="Whole Arctic")) for s in (pacific, free))
+    driver = (winters(pacific.nino34).mean(0) - winters(free.nino34).mean(0))[:-1]
+    driver = (driver - driver.mean()) / driver.std(ddof=1)
+    slopes = (imposed - control.mean(0))[:, 1:] @ driver / (driver @ driver)
+    return mean_interval(slopes / internal_sd(control), 1 / len(control))
+
+
 def verdicts_report(data: Path, outputs: Path) -> None:
     """Run what is missing and write outputs/real_*.csv."""
     if not (outputs / "real" / f"{ALL_MODELS[-1]}_cross_75.nc").exists():
@@ -389,6 +501,10 @@ def verdicts_report(data: Path, outputs: Path) -> None:
         tables["memory"].append(memory(data, record))
     tables = {name: pd.concat(parts) for name, parts in tables.items()}
     tables["verdicts"] = verdicts(tables["links"])
+    tables["scrutiny"], tables["simulated"] = scrutiny(data)
     for name, table in tables.items():
         table.to_csv(outputs / f"real_{name}.csv", index=False, float_format="%.4g")
     print(tables["verdicts"].to_string(index=False))
+    print(tables["scrutiny"].round(3).to_string(index=False))
+    verdict_figure(tables["links"], outputs / "real_verdicts.png")
+    strength_figure(tables["scrutiny"], tables["simulated"], outputs / "real_strength.png")

@@ -134,8 +134,9 @@ def climate(folder: Path) -> pd.DataFrame:
     for month in MONTHS:
         with xr.open_dataset(folder / "pressure" / f"{month:%Y%m}.nc") as data:
             field = data["prmsl-msl-an-ll125-mn"].isel(time=0).load() / 100
-        pressure.append((box_mean(field, "north_pacific").item(), nao_index(field).item()))
-    table[["npi", "nao"]] = pd.DataFrame(pressure, MONTHS)
+        boxes = (box_mean(field, name).item() for name in ("north_pacific", "urals"))
+        pressure.append((*boxes, nao_index(field).item()))
+    table[["npi", "urals", "nao"]] = pd.DataFrame(pressure, MONTHS)
     return table
 
 

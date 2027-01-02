@@ -13,9 +13,9 @@ pass are then applied to observations.
 - [docs/experiments_1_3.md](docs/experiments_1_3.md): how often each method is wrong, and how much data it needs
 - [docs/ice_to_nao.md](docs/ice_to_nao.md): what the ice does to the NAO, and what the methods say
 - [docs/why_methods_fail.md](docs/why_methods_fail.md): what causes the errors, and how to avoid some of them
+- [docs/real_world.md](docs/real_world.md): which published claims survive in the observations
 
-**Status:** Experiments 1 to 4 done, including the effect of sea ice on the NAO. Next: Experiment 5,
-the observations.
+**Status:** Experiments 1 to 5 done. Next: the paper.
 
 ## Install
 
@@ -32,11 +32,13 @@ Versions are pinned in `pyproject.toml`.
 
 ## Data
 
-Run from the repository root. Nothing under `data/` is tracked except the file list.
+Run from the repository root. Only the file list and the observed series are tracked.
 
 ```powershell
 teleconn download                      # intervention experiments, 15.7 GB
 teleconn ensemble                      # free-running simulations, about 2 GB
+teleconn ensemble --recent             # the same for 2015-2026, needed for Experiment 5
+teleconn observe                       # observed ice, ocean temperature and pressure, 0.4 GB
 teleconn status
 ```
 
@@ -67,6 +69,7 @@ teleconn scores         # their error rates: tables and figures in outputs/
 teleconn persistence    # check of the false alarms caused by slow variability
 teleconn ice            # effect of sea ice on the NAO, and which methods report it
 teleconn why            # Experiment 4: what causes the errors, about 45 minutes
+teleconn verdicts       # Experiment 5: published claims in the observations, about 12 minutes
 ```
 
 ## Develop

@@ -118,3 +118,21 @@ def test_observations_have_the_form_of_a_simulation(tmp_path):
     values, names = verdicts.seasonal(series, 2026)
     assert values.shape == (1, 5 + len(NAMES), 47, 9)
     assert np.isfinite(values).all() and names[:4] == ["nino34", "amv", "nao", "gmst"]
+
+
+def test_the_two_links_use_the_right_winters():
+    rng = np.random.default_rng(0)
+    names = ["nino34", "nao", "Barents-Kara", "Whole Arctic"]
+    rows = rng.standard_normal((4, 45, 9))
+    autumn, winter, half_year = verdicts.AUTUMN, verdicts.WINTER, verdicts.HALF_YEAR
+    rows[1, :, winter] = rows[2, :, autumn]  # Ice sets the NAO of the same winter.
+    rows[3, 1:, half_year] = -rows[0, :-1, half_year]  # El Nino sets the ice a year later.
+    strength, p, winters = verdicts.link_strength(rows, names.index, verdicts.ICE_TO_NAO)
+    assert strength == pytest.approx(1) and winters == 45
+    strength, p, winters = verdicts.link_strength(rows, names.index, verdicts.NINO_TO_ICE)
+    assert strength == pytest.approx(-1) and winters == 44
+    cause = rows[2, :, autumn] + 0.1 * rng.standard_normal(45)
+    rows[1, :, winter] = cause + rng.standard_normal(45)
+    plain, *_ = verdicts.link_strength(rows, names.index, verdicts.ICE_TO_NAO)
+    given, *_ = verdicts.link_strength(rows, names.index, verdicts.ICE_TO_NAO, extra=[cause])
+    assert plain > 0.5 > abs(given)

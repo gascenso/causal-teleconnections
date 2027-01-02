@@ -432,6 +432,8 @@ Written before any of these tests was run. The problems themselves were already 
 
 ### 3.12 Choices fixed before Experiment 5
 
+> **Results:** see [real_world.md](real_world.md).
+
 Written before any link was computed from observations. The published claims are known, and so is our earlier manuscript, which used 1978–2020 data.
 
 **Observations.** The same indices and regions as in the models, recomputed from gridded data:
