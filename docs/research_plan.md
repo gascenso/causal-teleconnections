@@ -281,6 +281,8 @@ It should run on your laptop. At pilot speeds, Experiment 1 takes minutes for mo
 
 ### 3.9 Choices fixed before Experiments 1 and 3
 
+> **Results:** see [experiments_1_3.md](experiments_1_3.md).
+
 Written before any of these tests was run. The commit history shows the order.
 
 **Records.** A record holds *n* winters, named after their January. Each has an autumn (October–December) and a winter (January–March).

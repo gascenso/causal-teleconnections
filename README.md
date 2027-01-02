@@ -10,8 +10,10 @@ pass are then applied to observations.
 - [docs/research_plan.md](docs/research_plan.md): motivation, questions and experiments
 - [docs/pilot.md](docs/pilot.md): pilot results behind the plan, and their limits
 - [docs/go_no_go.md](docs/go_no_go.md): what the model experiments say the true effects are
+- [docs/experiments_1_3.md](docs/experiments_1_3.md): how often each method is wrong, and how much data it needs
 
-**Status:** go/no-go passed (Experiment 2). Next: false alarms and recovery (Experiments 1 and 3).
+**Status:** Experiments 1, 2 and 3 done for El Niño and the Atlantic. Next: the effect of sea ice on the
+atmosphere (ice-removal experiments), then Experiments 4 and 5.
 
 ## Install
 
@@ -57,8 +59,9 @@ checked against published checksums. NCAR publishes none, so those are checked b
 ```powershell
 teleconn series   # reduce all simulations to regional series in data/series/
 teleconn truth    # Experiment 2: table, figure and go/no-go decision in outputs/
-teleconn trials CESM2   # Experiments 1 and 3: every method on many records, in outputs/trials/
-teleconn scores         # their error rates: rates.csv, recovery.csv and figures in outputs/
+teleconn trials CESM2   # Experiments 1 and 3: every method on many records, 40-85 minutes per model
+teleconn scores         # their error rates: tables and figures in outputs/
+teleconn persistence    # check of the false alarms caused by slow variability
 ```
 
 ## Develop

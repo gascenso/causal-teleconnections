@@ -5,6 +5,7 @@ from pathlib import Path
 
 from teleconn.download import download, is_complete, read_manifest
 from teleconn.ensembles import MODELS, save_ensemble
+from teleconn.persistence import persistence_report
 from teleconn.records import RECORDS
 from teleconn.report import trials_report, truth_report
 from teleconn.series import EXPERIMENTS, save_series
@@ -37,6 +38,7 @@ def main() -> None:
     trials.add_argument("--records", nargs="+", default=list(RECORDS), choices=RECORDS)
     trials.add_argument("--workers", type=int, default=12, help="parallel processes")
     commands.add_parser("scores", help="Experiments 1 and 3: error rates and figures")
+    commands.add_parser("persistence", help="check of the false alarms caused by slow variability")
     args = parser.parse_args()
     if args.command == "download":
         download(args.data, args.groups)
@@ -53,5 +55,7 @@ def main() -> None:
             run_trials(args.data, Path("outputs"), model, args.records, args.workers)
     elif args.command == "scores":
         trials_report(args.data, Path("outputs"))
+    elif args.command == "persistence":
+        persistence_report(args.data, Path("outputs"))
     else:
         status(args.data)

@@ -92,11 +92,17 @@ def truth_figure(effects: pd.DataFrame, path: Path) -> None:
 
 
 TREATMENT_LABELS = ["None", "Trend", "Global\ntemp.", "Same, no\nEl Niño", "Ideal"]
+ROWS = METHODS[:-1]  # PCMCI+ with direction ignored is given in the tables only.
+RAMP = LinearSegmentedColormap.from_list("blue", ["#ffffff", "#257de0", "#0c3f7d"])
 ACCEPTABLE = 0.075
 
 
+def years(record: str) -> int:
+    return RECORDS[record].winters * RECORDS[record].simulations
+
+
 def trials_report(data: Path, outputs: Path) -> None:
-    """Score every model that has trials; write rates.csv, recovery.csv and figures."""
+    """Score every model that has trials; write rates.csv, recovery.csv, years.csv and figures."""
     rates, recovered = [], []
     for model in ("CESM2", *MODELS):
         known = scores.known_truth(data, model)
@@ -110,19 +116,48 @@ def trials_report(data: Path, outputs: Path) -> None:
                 rates.append(scores.group_rates(outputs, model, kind, record, count))
             recovered.append(scores.recovery(outputs, model, record, runs, known))
     rates, recovered = pd.concat(rates), pd.concat(recovered)
-    rates.to_csv(outputs / "rates.csv", index=False, float_format="%.4g")
-    recovered.to_csv(outputs / "recovery.csv", index=False, float_format="%.4g")
+    present = recovered[recovered.label == "present"]
+    keys = ["model", "driver", "target", "effect", "treatment", "method"]
+    needed = present.groupby(keys, sort=False)[["record", "hit"]].apply(scores.years_needed)
+    needed = needed.rename("years").reset_index()
+    for name, table in {"rates": rates, "recovery": recovered, "years": needed}.items():
+        table.to_csv(outputs / f"{name}.csv", index=False, float_format="%.4g")
     for model, table in rates.groupby("model", sort=False):
         false_alarm_figure(table, outputs / f"false_alarms_{model}.png")
-    for model, table in recovered[recovered.label == "present"].groupby("model", sort=False):
+    false_alarm_figure(rates, outputs / "false_alarms.png")
+    length_figure(rates, outputs / "false_alarms_by_length.png")
+    for model, table in present.groupby("model", sort=False):
         recovery_figure(table, outputs / f"recovery_{model}.png")
+    summary_figure(present, needed, outputs / "recovery.png")
+
+
+def heat_map(ax, shade: np.ndarray, texts: np.ndarray, strong: np.ndarray) -> None:
+    """Shaded cells with a number in each. `strong` cells are bold, the others grey."""
+    ax.imshow(np.where(strong, shade, 0), cmap=RAMP, vmin=0, vmax=1, aspect="auto")
+    for (row, place), text in np.ndenumerate(texts):
+        bold = strong[row, place]
+        color = "white" if bold and shade[row, place] > 0.45 else INK if bold else MUTED
+        ax.text(place, row, text, ha="center", va="center", color=color,
+                fontweight="bold" if bold else None)  # fmt: skip
+    ax.set_xticks(np.arange(texts.shape[1] + 1) - 0.5, minor=True)
+    ax.set_yticks(np.arange(texts.shape[0] + 1) - 0.5, minor=True)
+    ax.grid(which="minor", color="white", lw=2)
+    ax.tick_params(which="both", length=0)
+    ax.spines[:].set_visible(False)
+
+
+def finish(figure, path: Path, caption: str) -> None:
+    figure.supxlabel(caption, fontsize=9, color=MUTED)
+    figure.tight_layout()
+    figure.savefig(path, dpi=200, facecolor="white")
+    plt.close(figure)
 
 
 def false_alarm_figure(rates: pd.DataFrame, path: Path) -> None:
-    """False-alarm rates of 45-year records by method and warming treatment."""
+    """False-alarm rates of 45-year records by method and treatment; the median over models."""
     cross = rates[(rates.kind == "cross") & (rates.record == "45")]
+    models = cross.model.nunique()
     panels = {"El Nino": "El Niño", "Atlantic": "Atlantic", "NAO": "NAO"}
-    ramp = LinearSegmentedColormap.from_list("blue", ["#ffffff", "#257de0", "#0c3f7d"])
     with plt.rc_context(STYLE):
         figure, axes = plt.subplots(2, 3, figsize=(11, 7.4), sharex=True, sharey=True)
         for column, (name, title) in enumerate(panels.items()):
@@ -131,72 +166,151 @@ def false_alarm_figure(rates: pd.DataFrame, path: Path) -> None:
                 (axes[1, column], f"ice -> {name}", f"Ice → {title}"),
             ):
                 table = cross[cross.group == link].pivot_table(
-                    index="method", columns="treatment", values="rate"
+                    index="method", columns="treatment", values="rate", aggfunc="median"
                 )
-                share = table.loc[METHODS[:-1], list(TREATMENTS)].values
-                ax.imshow(np.where(share > ACCEPTABLE, share, 0), cmap=ramp, vmin=0, vmax=1,
-                          aspect="auto")  # fmt: skip
-                for (row, place), value in np.ndenumerate(share):
-                    bad = value > ACCEPTABLE
-                    color = "white" if value > 0.45 else INK if bad else MUTED
-                    ax.text(place, row, f"{100 * value:.0f}", ha="center", va="center",
-                            color=color, fontweight="bold" if bad else None)  # fmt: skip
+                share = table.loc[ROWS, list(TREATMENTS)].values
+                texts = np.array([[f"{100 * v:.0f}" for v in row] for row in share])
+                heat_map(ax, share, texts, share > ACCEPTABLE)
                 ax.set_title(text, loc="left", fontsize=11, fontweight="bold")
                 ax.set_xticks(range(len(TREATMENTS)), TREATMENT_LABELS, fontsize=8)
-                ax.set_yticks(range(len(METHODS) - 1), METHODS[:-1])
-                ax.set_xticks(np.arange(len(TREATMENTS) + 1) - 0.5, minor=True)
-                ax.set_yticks(np.arange(len(METHODS)) - 0.5, minor=True)
-                ax.grid(which="minor", color="white", lw=2)
-                ax.tick_params(which="both", length=0)
-                ax.spines[:].set_visible(False)
-        figure.supxlabel(
-            "Percent of unrelated pairs in which a link is reported. Columns: how warming was "
-            "handled.\nAbout 5 is expected. Shaded: above 7.5.",
-            fontsize=9, color=MUTED,
-        )  # fmt: skip
-        figure.tight_layout()
-        figure.savefig(path, dpi=200, facecolor="white")
-        plt.close(figure)
+                ax.set_yticks(range(len(ROWS)), ROWS)
+        finish(figure, path,
+               "Percent of unrelated pairs in which a link is reported, with 45 years of data"
+               f"{f' (median of {models} models)' if models > 1 else ''}. Columns: how warming "
+               "was handled.\nAbout 5 is expected. Shaded: above 7.5.")  # fmt: skip
+
+
+def length_figure(rates: pd.DataFrame, path: Path, treatment: str = "trend") -> None:
+    """False-alarm rates against record length, one line per model."""
+    table = rates[(rates.kind == "cross") & (rates.treatment == treatment)]
+    table = table[table.record != "45 early"]
+    table = table.assign(years=table.record.map(years)).sort_values("years")
+    groups = {
+        "El Nino -> ice": "El Niño →\nice",
+        "Atlantic -> ice": "Atlantic →\nice",
+        "ice -> El Nino": "Ice →\nEl Niño",
+        "ice -> Atlantic": "Ice →\nAtlantic",
+    }
+    with plt.rc_context(STYLE):
+        figure, axes = plt.subplots(
+            len(groups), len(ROWS), figsize=(2 * len(ROWS), 7.6), sharex=True, sharey=True
+        )
+        for row, (group, name) in zip(axes, groups.items(), strict=True):
+            for ax, method in zip(row, ROWS, strict=True):
+                one = table[(table.group == group) & (table.method == method)]
+                wide = 100 * one.pivot_table(index="years", columns="model", values="rate")
+                ax.axhline(5, color=MUTED, lw=1, ls=":")
+                ax.plot(wide.index, wide, color="#a9cdf5", lw=1.2)
+                ax.plot(wide.index, wide.median(axis=1), color=BLUE, lw=2.4)
+                length_axis(ax)
+                ax.set_yticks([0, 50, 100])
+            row[0].set_ylabel(name, color=INK)
+        method_titles(axes[0])
+        finish(figure, path,
+               "Years of data. False alarms (%) after removing a linear trend. Thin: each model. "
+               "Thick: their median. Dotted: the expected 5%.")  # fmt: skip
+
+
+def length_axis(ax) -> None:
+    ax.set_xscale("log")
+    ax.set_xticks([45, 150, 600], ["45", "150", "600"])
+    ax.set_xticks([], minor=True)
+    ax.set_ylim(-3, 103)
+    ax.tick_params(length=0, colors=MUTED)
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.spines["bottom"].set_color(GRID)
+
+
+def method_titles(axes) -> None:
+    for ax, method in zip(axes, ROWS, strict=True):
+        ax.set_title(method.replace(", ", ",\n").replace(" c", "\nc", 1), fontsize=9.5)
+
+
+def link_name(driver: str, target: str, effect: float) -> str:
+    name = {"npi": "N. Pacific\npressure"}.get(target, target.replace("-", "–\n"))
+    source = scores.NAMES[driver].replace("Nino", "Niño")
+    return f"{source} →\n{name}\n({effect:+.2f} SD)".replace("-", "−")
+
+
+def summary_figure(present: pd.DataFrame, needed: pd.DataFrame, path: Path) -> None:
+    """Hit rate with 45 years, and years needed for 80%, for every link known to exist."""
+    keys = ["model", "driver", "target", "effect"]
+    hits = present[(present.record == "45") & (present.treatment == "ideal")]
+    needed = needed[needed.treatment == "ideal"]
+    links = hits[keys].drop_duplicates()
+    order = {model: i for i, model in enumerate(links.model.unique())}
+    links = links.sort_values("effect", key=abs, ascending=False)
+    links = links.sort_values("model", key=lambda m: m.map(order), kind="stable")
+    columns = pd.MultiIndex.from_frame(links)
+    every = present[(present.treatment == "ideal") & (present.record != "45 early")]
+    hit, false, usual, length = (
+        t.pivot_table(index="method", columns=keys, values=v).loc[ROWS, columns].values
+        for t, v in (
+            (hits, "hit"),
+            (hits, "false_alarm"),
+            (every, "false_alarm"),
+            (needed.replace(np.inf, 1e9), "years"),
+        )
+    )
+    labels = [link_name(r.driver, r.target, r.effect) for r in links.itertuples()]
+    with plt.rc_context(STYLE):
+        size = (1.15 * len(links) + 2.6, 8.2)
+        figure, axes = plt.subplots(2, 1, figsize=size, sharex=True)
+        texts = [
+            f"{100 * h:.0f} / {100 * f:.0f}" for h, f in zip(hit.flat, false.flat, strict=True)
+        ]
+        gain = hit - false
+        heat_map(axes[0], gain, np.reshape(texts, hit.shape), gain >= 0.2)
+        texts = [
+            (">1,500" if v > 1e4 else "≤45" if v <= 45 else f"{v:,.0f}")
+            + ("*" if u > ACCEPTABLE else "")
+            for v, u in zip(length.flat, usual.flat, strict=True)
+        ]
+        ease = 1 - np.log(length / 45) / np.log(1500 / 45)
+        heat_map(axes[1], ease.clip(0.02), np.reshape(texts, hit.shape), length < 1e4)
+        for ax, title in zip(
+            axes,
+            (
+                "With 45 years of data: links found / false alarms for the same link (%)",
+                "Years of data needed to find the link in 80% of records",
+            ),
+            strict=True,
+        ):
+            ax.set_title(title, loc="left", fontsize=11, fontweight="bold", pad=22)
+            ax.set_yticks(range(len(ROWS)), ROWS)
+            ax.set_xticks(range(len(links)), labels, fontsize=8)
+            for model in order:
+                places = np.flatnonzero(links.model == model)
+                ax.text(places[0] - 0.45, -0.62, model, color=MUTED, fontsize=9, va="bottom")
+                if places[0]:
+                    ax.axvline(places[0] - 0.5, color=MUTED, lw=1)
+        finish(figure, path,
+               "Links that the intervention experiments show to exist, with warming removed "
+               "perfectly. Top: shaded by the difference.\n*: false alarms for this link average "
+               "above 7.5% over all record lengths.")  # fmt: skip
 
 
 def recovery_figure(present: pd.DataFrame, path: Path, treatment: str = "ideal") -> None:
     """Hit and false-alarm rates against record length, for links known to exist."""
     table = present[(present.treatment == treatment) & (present.record != "45 early")]
-    years = {r: RECORDS[r].winters * RECORDS[r].simulations for r in RECORDS}
     table = table.assign(years=table.record.map(years)).sort_values("years")
     links = table.groupby(["driver", "target"]).effect.first().abs().sort_values()[::-1].index
-    methods = METHODS[:-1]
     with plt.rc_context(STYLE):
-        size = (2 * len(methods), 1.7 * len(links) + 1)
+        size = (2 * len(ROWS), 1.7 * len(links) + 1)
         figure, axes = plt.subplots(
-            len(links), len(methods), figsize=size, sharex=True, sharey=True, squeeze=False
+            len(links), len(ROWS), figsize=size, sharex=True, sharey=True, squeeze=False
         )
         for row, (driver, target) in zip(axes, links, strict=True):
             link = table[(table.driver == driver) & (table.target == target)]
-            for ax, method in zip(row, methods, strict=True):
+            for ax, method in zip(row, ROWS, strict=True):
                 one = link[link.method == method]
                 ax.axhline(80, color=GRID, lw=1)
                 ax.plot(one.years, 100 * one.false_alarm, color="#f47230", lw=2, ls="--")
                 ax.plot(one.years, 100 * one.hit, color=BLUE, lw=2)
-                ax.set_xscale("log")
-                ax.set_xticks([45, 150, 600], ["45", "150", "600"])
-                ax.set_xticks([], minor=True)
-                ax.set_ylim(-3, 103)
+                length_axis(ax)
                 ax.set_yticks([0, 50, 80, 100])
-                ax.tick_params(length=0, colors=MUTED)
-                ax.spines[["top", "right", "left"]].set_visible(False)
-                ax.spines["bottom"].set_color(GRID)
-            name = {"npi": "N. Pacific\npressure"}.get(target, target.replace("-", "–\n"))
-            effect = link.effect.iloc[0]
-            row[0].set_ylabel(f"{scores.NAMES[driver].replace('Nino', 'Niño')} →\n{name}\n"
-                              f"({effect:+.2f} SD)", color=INK)  # fmt: skip
-        for ax, method in zip(axes[0], methods, strict=True):
-            ax.set_title(method.replace(", ", ",\n").replace(" c", "\nc", 1), fontsize=9.5)
-        figure.supxlabel(
-            "Years of data.   Solid blue: link found, with the right sign where the method gives "
-            "one (%).   Dashed orange: false alarms for the same link (%).",
-            fontsize=9, color=MUTED,
-        )  # fmt: skip
-        figure.tight_layout()
-        figure.savefig(path, dpi=200, facecolor="white")
-        plt.close(figure)
+            row[0].set_ylabel(link_name(driver, target, link.effect.iloc[0]), color=INK)
+        method_titles(axes[0])
+        finish(figure, path,
+               "Years of data.   Solid blue: link found, with the right sign where the method "
+               "gives one (%).   Dashed orange: false alarms for the same link (%).")  # fmt: skip
